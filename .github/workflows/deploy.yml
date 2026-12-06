@@ -1,9 +1,11 @@
 name: deploy
 
 # Real AWS. Off until the repository variable AWS_DEPLOY_ENABLED is "true" and the role ARNs
-# below exist (stack 20-account-baseline creates them). Plans on pull requests with the
-# read-only role; on main, builds the image once and applies dev, then prod behind the
-# prod environment's required reviewers.
+# below exist (stack 20-account-baseline creates them). Pull requests plan against dev only,
+# with the read-only role: pull request code never runs with prod credentials. On main the
+# image is built once, then dev and prod are applied, prod behind the prod environment's
+# required reviewers. Also restrict the dev, prod and release environments to the main
+# branch in the repository settings.
 on:
   pull_request:
     paths: ["stacks/40-platform/**", "stacks/50-app/**", "modules/**", "app/**", "envs/aws/**"]
@@ -25,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         stack: [40-platform, 50-app]
-        env: [dev, prod]
+        env: [dev]
     permissions:
       contents: read
       id-token: write
@@ -34,11 +36,13 @@ jobs:
       stack: ${{ matrix.stack }}
       env: ${{ matrix.env }}
       mode: plan
-      role-arn: arn:aws:iam::${{ matrix.env == 'prod' && vars.AWS_PROD_ACCOUNT_ID || vars.AWS_DEV_ACCOUNT_ID }}:role/aps-gh-plan
+      role-arn: arn:aws:iam::${{ vars.AWS_DEV_ACCOUNT_ID }}:role/aps-gh-plan
       extra-args: -var image_tag=${{ github.sha }}
 
   image:
-    if: vars.AWS_DEPLOY_ENABLED == 'true' && github.event_name != 'pull_request'
+    # Everything that applies hangs off this job, so this one condition keeps every apply on main,
+    # including manual runs.
+    if: vars.AWS_DEPLOY_ENABLED == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: release
     permissions:

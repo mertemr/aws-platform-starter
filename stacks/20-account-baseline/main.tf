@@ -10,6 +10,32 @@ locals {
   # module decides which roles get a state policy from it.
   state_bucket     = "${var.name_prefix}-tfstate-${var.account_id}"
   state_bucket_arn = "arn:aws:s3:::${local.state_bucket}"
+
+  push_only = length(var.ecr_push_repositories) > 0
+  ecr_push_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "Login"
+        Effect   = "Allow"
+        Action   = "ecr:GetAuthorizationToken"
+        Resource = "*"
+      },
+      {
+        Sid    = "PushImages"
+        Effect = "Allow"
+        Action = [
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:BatchGetImage",
+          "ecr:CompleteLayerUpload",
+          "ecr:InitiateLayerUpload",
+          "ecr:PutImage",
+          "ecr:UploadLayerPart",
+        ]
+        Resource = [for r in var.ecr_push_repositories : "arn:aws:ecr:${var.region}:${var.account_id}:repository/${r}"]
+      },
+    ]
+  })
 }
 
 module "state" {
@@ -32,11 +58,13 @@ module "github" {
     },
     {
       for env in var.deploy_environments : "${var.name_prefix}-gh-apply-${env}" => {
-        repository       = var.github_repository
-        mode             = "apply"
-        environments     = [env]
-        policy_arns      = var.apply_policy_arns
-        state_bucket_arn = local.state_bucket_arn
+        repository    = var.github_repository
+        mode          = "apply"
+        environments  = [env]
+        policy_arns   = local.push_only ? [] : var.apply_policy_arns
+        inline_policy = local.push_only ? local.ecr_push_policy : null
+        # A push-only role does not run Terraform.
+        state_bucket_arn = local.push_only ? null : local.state_bucket_arn
       }
     },
   )

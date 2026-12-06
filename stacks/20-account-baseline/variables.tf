@@ -63,6 +63,12 @@ variable "apply_policy_arns" {
   default     = ["arn:aws:iam::aws:policy/AdministratorAccess"]
 }
 
+variable "ecr_push_repositories" {
+  description = "When set, apply roles get only ECR push to these repositories instead of apply_policy_arns (the image release role)."
+  type        = list(string)
+  default     = []
+}
+
 variable "monthly_budget_usd" {
   description = "Monthly cost budget for the account."
   type        = number
