@@ -72,6 +72,8 @@ resource "aws_vpc_security_group_egress_rule" "to_vpc" {
   cidr_ipv4         = data.aws_vpc.this.cidr_block
 }
 
+# Internet-facing on purpose: this is the public entry point. Tasks stay in private subnets.
+#trivy:ignore:AWS-0053
 resource "aws_lb" "this" {
   name                       = var.name
   load_balancer_type         = "application"
@@ -92,6 +94,9 @@ resource "aws_lb" "this" {
   }
 }
 
+# With a certificate this listener only redirects to HTTPS. Without one (the local emulator,
+# which has no ACM-issued certificates for the ALB) it serves HTTP; envs/aws always sets one.
+#trivy:ignore:AWS-0054
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80

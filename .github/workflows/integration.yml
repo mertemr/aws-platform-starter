@@ -1,0 +1,76 @@
+name: integration
+
+# Brings the whole platform up on Floci (IAM and SCP enforcement on), deploys the app twice,
+# and asserts behaviour: guardrails deny, traffic flows, secrets stay out of state, and the
+# GitHub OIDC trust policy accepts and refuses real GitHub tokens.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Nightly against floci:latest: early warning when the emulator changes under us.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  floci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write # only to mint a GitHub OIDC token that Floci verifies; no cloud access
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.build/plugin-cache
+      FLOCI_IMAGE: ${{ github.event_name == 'schedule' && 'floci/floci:latest' || 'floci/floci:2.6.0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.9
+          terraform_wrapper: false
+
+      - run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+
+      - name: start Floci (${{ env.FLOCI_IMAGE }})
+        run: make up
+
+      - name: landing zone (00-20)
+        run: make landing-zone
+
+      - name: service platform (30-40) and secrets
+        run: make shared-services platform secrets
+
+      - name: deploy 0.1.0
+        run: make image app VERSION=0.1.0
+
+      - name: check
+        run: make smoke VERSION=0.1.0
+
+      - name: rolling deploy to 0.2.0
+        run: |
+          make image app VERSION=0.2.0
+          tests/integration/platform.sh dev 0.2.0
+
+      - name: no drift after apply
+        run: make drift VERSION=0.2.0
+
+      - name: destroy the service platform
+        run: make destroy-platform VERSION=0.2.0
+
+      - name: Floci logs
+        if: failure()
+        run: docker logs aps-floci 2>&1 | tail -300
+
+      - name: tear down
+        if: always()
+        run: make down

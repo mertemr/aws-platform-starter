@@ -56,9 +56,3 @@ variable "scp_exempt_principal_arns" {
   description = "Principals not bound by the region allow-list and audit protection SCPs."
   type        = list(string)
 }
-
-variable "log_archive_bucket_prefix" {
-  description = "The log-archive bucket is <prefix>-<log-archive account ID>; the SCP protects it."
-  type        = string
-  default     = "aps-org-trail"
-}

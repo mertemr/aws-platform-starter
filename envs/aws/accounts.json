@@ -1,0 +1,7 @@
+{
+  "management": "111111111111",
+  "log-archive": "222222222222",
+  "shared-services": "333333333333",
+  "workload-dev": "444444444444",
+  "workload-prod": "555555555555"
+}

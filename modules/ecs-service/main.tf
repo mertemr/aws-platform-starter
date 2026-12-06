@@ -108,6 +108,10 @@ resource "aws_vpc_security_group_ingress_rule" "from_alb" {
   referenced_security_group_id = var.alb_security_group_id
 }
 
+# Tasks call AWS APIs (Secrets Manager, ECR, CloudWatch Logs) and external HTTPS services
+# through the NAT gateway, so the destination is not a fixed range. Port 443 only. With VPC
+# interface endpoints this could narrow to the VPC CIDR; see docs/design.md.
+#trivy:ignore:AWS-0104
 resource "aws_vpc_security_group_egress_rule" "https" {
   security_group_id = aws_security_group.task.id
   description       = "HTTPS to AWS APIs and dependencies"

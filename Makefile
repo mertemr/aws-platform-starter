@@ -60,7 +60,7 @@ landing-zone: bootstrap organization log-archive baselines ## 00-20 in order
 
 # --- Service platform ------------------------------------------------------------------
 
-.PHONY: shared-services platform image app all
+.PHONY: shared-services platform secrets image app all
 shared-services: ## 30: ECR in shared-services
 	$(TF) 30-shared-services -- init -reconfigure >/dev/null
 	$(TF) 30-shared-services -- apply -auto-approve
@@ -69,6 +69,9 @@ platform: ## 40: network, ECS cluster and shared ALB for ENV
 	$(TF) 40-platform $(ENV) -- init -reconfigure >/dev/null
 	$(TF) 40-platform $(ENV) -- apply -auto-approve
 
+secrets: ## Give empty service secrets in ENV a random value (stand-in for rotation)
+	scripts/seed-secrets.sh $(ENV)
+
 image: ## Build the app and push VERSION to the Floci registry
 	scripts/push-image.sh $(VERSION)
 
@@ -76,7 +79,7 @@ app: ## 50: deploy VERSION of the example app to ENV
 	$(TF) 50-app $(ENV) -- init -reconfigure >/dev/null
 	$(TF) 50-app $(ENV) -- apply -auto-approve -var image_tag=$(VERSION)
 
-all: landing-zone shared-services platform image app ## Everything, in order
+all: landing-zone shared-services platform secrets image app ## Everything, in order
 
 .PHONY: destroy-app destroy-platform
 destroy-app: ## Destroy 50 for ENV
@@ -108,8 +111,10 @@ test: fmt validate lint scan unit app-test ## All static checks and unit tests
 fmt: ## terraform fmt check
 	terraform fmt -check -recursive
 
-validate: ## terraform validate every module and stack
-	for d in $(MODULES) $(STACKS); do \
+# Stacks call every module, so validating stacks validates the modules in context. (A module
+# that needs an aliased provider, like org-trail, cannot be validated on its own.)
+validate: ## terraform validate every stack (and through them every module)
+	for d in $(STACKS); do \
 	  export TF_DATA_DIR="$(CURDIR)/.build/validate/$$(basename $$d)"; \
 	  (cd $$d && terraform init -backend=false -input=false >/dev/null && terraform validate) || exit 1; \
 	done

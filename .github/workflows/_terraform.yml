@@ -1,0 +1,86 @@
+name: terraform (reusable)
+
+# One stack, one environment, one mode. Called by deploy.yml.
+on:
+  workflow_call:
+    inputs:
+      stack:
+        description: Directory under stacks/
+        type: string
+        required: true
+      env:
+        description: dev or prod
+        type: string
+        required: true
+      mode:
+        description: plan (pull requests, read-only role) or apply (main, environment-gated role)
+        type: string
+        required: true
+      role-arn:
+        description: IAM role to assume with GitHub OIDC
+        type: string
+        required: true
+      extra-args:
+        description: Extra Terraform arguments, e.g. -var image_tag=...
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  terraform:
+    name: ${{ inputs.mode }} ${{ inputs.stack }} (${{ inputs.env }})
+    runs-on: ubuntu-24.04
+    # Apply jobs bind to the GitHub environment: its protection rules gate the job, and the
+    # apply role only trusts tokens that carry that environment.
+    environment: ${{ inputs.mode == 'apply' && inputs.env || '' }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_CLI_ARGS: -no-color
+      STACK: ${{ inputs.stack }}
+      TARGET_ENV: ${{ inputs.env }}
+      MODE: ${{ inputs.mode }}
+      EXTRA_ARGS: ${{ inputs.extra-args }}
+    steps:
+      - name: validate inputs
+        run: |
+          [[ "$STACK" =~ ^[0-9]{2}-[a-z-]+$ ]] || { echo "bad stack"; exit 1; }
+          [[ "$TARGET_ENV" =~ ^(dev|prod)$ ]] || { echo "bad env"; exit 1; }
+          [[ "$MODE" =~ ^(plan|apply)$ ]] || { echo "bad mode"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.9
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ inputs.role-arn }}
+          role-session-name: gha-${{ inputs.mode }}-${{ github.run_id }}
+          aws-region: us-east-1
+
+      - name: init
+        run: scripts/tf.sh aws "$STACK" "$TARGET_ENV" -- init
+
+      - name: plan
+        # shellcheck disable=SC2086
+        run: |
+          scripts/tf.sh aws "$STACK" "$TARGET_ENV" -- plan -out=tfplan $EXTRA_ARGS
+          scripts/tf.sh aws "$STACK" "$TARGET_ENV" -- show tfplan > plan.txt
+          {
+            echo "### $MODE $STACK ($TARGET_ENV)"
+            echo '```'
+            grep -E '^(Plan:|No changes)' plan.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: apply the plan above
+        if: inputs.mode == 'apply'
+        run: scripts/tf.sh aws "$STACK" "$TARGET_ENV" -- apply tfplan

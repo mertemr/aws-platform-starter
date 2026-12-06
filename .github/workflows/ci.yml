@@ -1,0 +1,145 @@
+name: ci
+
+# Static checks and unit tests. No cloud, no emulator, no credentials.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.build/plugin-cache
+
+jobs:
+  terraform:
+    name: terraform (fmt, validate, test, tflint)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.9
+          terraform_wrapper: false
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.65.0
+
+      - run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+
+      - name: fmt
+        run: make fmt
+
+      - name: validate
+        run: make validate
+
+      - name: unit tests (mocked provider)
+        run: make unit
+
+      - name: tflint
+        run: make lint
+        env:
+          # tflint downloads its AWS ruleset from GitHub releases.
+          GITHUB_TOKEN: ${{ github.token }}
+
+  trivy:
+    name: trivy (IaC misconfiguration)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: scan to SARIF
+        run: |
+          docker run --rm -v "$PWD":/src -w /src aquasec/trivy:0.77.0 \
+            config --format sarif --output trivy.sarif --skip-dirs .build .
+
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: always() && github.event_name == 'push'
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-config
+
+      - name: fail on HIGH or CRITICAL
+        run: make scan
+
+  app:
+    name: app (test, lint, multi-arch build, image scan)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache: false
+
+      - name: gofmt, vet, test
+        working-directory: app
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: hadolint
+        run: docker run --rm -i hadolint/hadolint:v2.15.1 < app/Dockerfile
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Both architectures build natively: Go cross-compiles in the build stage, and the
+      # runtime stage has no RUN steps, so no QEMU is needed.
+      - name: build linux/amd64 + linux/arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ github.sha }}
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,scope=app,mode=max
+          push: false
+
+      - name: load amd64 image for scanning
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app
+          platforms: linux/amd64
+          build-args: VERSION=${{ github.sha }}
+          cache-from: type=gha,scope=app
+          tags: example-app:scan
+          load: true
+
+      - name: trivy image
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+            image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed example-app:scan
+
+  workflows:
+    name: workflow security (zizmor)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: pipx run zizmor==1.33.1 --min-severity medium .github/workflows

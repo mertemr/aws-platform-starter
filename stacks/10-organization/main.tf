@@ -29,9 +29,11 @@ module "organization" {
 module "guardrails" {
   source = "../../modules/scp-baseline"
 
+  name_prefix           = "${var.name_prefix}-baseline"
   allowed_regions       = var.allowed_regions
   exempt_principal_arns = var.scp_exempt_principal_arns
-  protected_bucket_arns = ["arn:aws:s3:::${var.log_archive_bucket_prefix}-${local.account_ids["log-archive"]}"]
+  # Same name 11-log-archive gives the bucket.
+  protected_bucket_arns = ["arn:aws:s3:::${var.name_prefix}-org-trail-${local.account_ids["log-archive"]}"]
 
   targets = {
     deny-leave-organization = { root = module.organization.root_id }

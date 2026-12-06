@@ -108,13 +108,13 @@ BACKEND="$BUILD/$SUFFIX.s3.tfbackend"
 # --- Variables passed to every stack ---------------------------------------------------
 export TF_DATA_DIR="$BUILD/$SUFFIX/.terraform"
 export TF_IN_AUTOMATION=1
-export TF_VAR_aws_endpoint=null
 [[ "$TARGET" == local ]] && export TF_VAR_aws_endpoint="$ENDPOINT"
 export TF_VAR_account_id="$TARGET_ID"
 export TF_VAR_management_account_id="$MGMT_ID"
 # Local: reach member accounts through the role Organizations creates in them.
 # AWS: CI already holds credentials in the target account (GitHub OIDC), so no hop.
-if [[ "$TARGET" == local && "$ACCOUNT" != management ]]; then
+# Landing-zone stacks on AWS hop the same way, from the management account's deployer.
+if [[ "$ACCOUNT" != management ]] && [[ "$TARGET" == local || "$STACK" == 20-account-baseline ]]; then
   export TF_VAR_assume_role_arn="arn:aws:iam::$TARGET_ID:role/$ROLE_NAME"
 fi
 [[ -f "$ACCOUNTS_FILE" ]] && export TF_VAR_account_ids="$(cat "$ACCOUNTS_FILE")"

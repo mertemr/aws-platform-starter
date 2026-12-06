@@ -1,0 +1,125 @@
+name: deploy
+
+# Real AWS. Off until the repository variable AWS_DEPLOY_ENABLED is "true" and the role ARNs
+# below exist (stack 20-account-baseline creates them). Plans on pull requests with the
+# read-only role; on main, builds the image once and applies dev, then prod behind the
+# prod environment's required reviewers.
+on:
+  pull_request:
+    paths: ["stacks/40-platform/**", "stacks/50-app/**", "modules/**", "app/**", "envs/aws/**"]
+  push:
+    branches: [main]
+    paths: ["stacks/40-platform/**", "stacks/50-app/**", "modules/**", "app/**", "envs/aws/**"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false # never cancel an apply half way
+
+jobs:
+  plan:
+    if: vars.AWS_DEPLOY_ENABLED == 'true' && github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [40-platform, 50-app]
+        env: [dev, prod]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      stack: ${{ matrix.stack }}
+      env: ${{ matrix.env }}
+      mode: plan
+      role-arn: arn:aws:iam::${{ matrix.env == 'prod' && vars.AWS_PROD_ACCOUNT_ID || vars.AWS_DEV_ACCOUNT_ID }}:role/aps-gh-plan
+      extra-args: -var image_tag=${{ github.sha }}
+
+  image:
+    if: vars.AWS_DEPLOY_ENABLED == 'true' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_SHARED_ACCOUNT_ID }}:role/aps-gh-apply-release
+          role-session-name: gha-image-${{ github.run_id }}
+          aws-region: us-east-1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ vars.AWS_SHARED_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Tags are immutable in ECR: the commit SHA is the version, built once, promoted by tag.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ github.sha }}
+          tags: ${{ vars.AWS_SHARED_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com/example-app:${{ github.sha }}
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,scope=app,mode=max
+          provenance: mode=max
+          sbom: true
+          push: true
+
+  platform-dev:
+    needs: image
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      stack: 40-platform
+      env: dev
+      mode: apply
+      role-arn: arn:aws:iam::${{ vars.AWS_DEV_ACCOUNT_ID }}:role/aps-gh-apply-dev
+
+  app-dev:
+    needs: platform-dev
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      stack: 50-app
+      env: dev
+      mode: apply
+      role-arn: arn:aws:iam::${{ vars.AWS_DEV_ACCOUNT_ID }}:role/aps-gh-apply-dev
+      extra-args: -var image_tag=${{ github.sha }}
+
+  platform-prod:
+    needs: app-dev
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      stack: 40-platform
+      env: prod
+      mode: apply
+      role-arn: arn:aws:iam::${{ vars.AWS_PROD_ACCOUNT_ID }}:role/aps-gh-apply-prod
+
+  app-prod:
+    needs: platform-prod
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      stack: 50-app
+      env: prod
+      mode: apply
+      role-arn: arn:aws:iam::${{ vars.AWS_PROD_ACCOUNT_ID }}:role/aps-gh-apply-prod
+      extra-args: -var image_tag=${{ github.sha }}

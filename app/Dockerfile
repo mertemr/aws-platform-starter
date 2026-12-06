@@ -12,6 +12,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/app /app
-USER nonroot:nonroot
+# 65532 is distroless "nonroot"; numeric so Kubernetes-style runAsNonRoot checks can verify it.
+USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/app"]
