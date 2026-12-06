@@ -9,9 +9,10 @@ mock_provider "aws" {
 variables {
   roles = {
     gh-plan = {
-      repository       = "example-org/aws-platform-starter"
-      mode             = "plan"
-      state_bucket_arn = "arn:aws:s3:::aps-tfstate-111111111111"
+      repository         = "example-org/aws-platform-starter"
+      mode               = "plan"
+      state_bucket_arn   = "arn:aws:s3:::aps-tfstate-111111111111"
+      state_key_prefixes = ["platform", "app/"]
     }
     gh-apply-prod = {
       repository       = "example-org/aws-platform-starter"
@@ -51,8 +52,13 @@ run "plan_role_can_lock_but_not_write_state" {
   }
 
   assert {
-    condition     = jsondecode(aws_iam_role_policy.state["gh-plan"].policy).Statement[2].Resource == "arn:aws:s3:::aps-tfstate-111111111111/*.tflock"
-    error_message = "Plan role may only write lock files."
+    condition     = jsondecode(aws_iam_role_policy.state["gh-plan"].policy).Statement[2].Resource == ["arn:aws:s3:::aps-tfstate-111111111111/platform*.tflock", "arn:aws:s3:::aps-tfstate-111111111111/app/*.tflock"]
+    error_message = "Plan role may only write lock files under its prefixes."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.state["gh-plan"].policy).Statement[1].Resource == ["arn:aws:s3:::aps-tfstate-111111111111/platform*", "arn:aws:s3:::aps-tfstate-111111111111/app/*"]
+    error_message = "Plan role reads only state under its prefixes."
   }
 }
 
@@ -89,6 +95,16 @@ run "rejects_wildcard_repository" {
 
   variables {
     roles = { bad = { repository = "example-org/*", mode = "plan" } }
+  }
+
+  expect_failures = [var.roles]
+}
+
+run "rejects_extra_policies_on_plan_role" {
+  command = plan
+
+  variables {
+    roles = { bad = { repository = "example-org/repo", mode = "plan", policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"] } }
   }
 
   expect_failures = [var.roles]

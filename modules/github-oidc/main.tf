@@ -27,28 +27,30 @@ locals {
     })
   }
 
-  # Plan roles may create and remove the lock file but never write state.
+  # Access is limited to the state keys under state_key_prefixes. Plan roles may create and
+  # remove lock files there but never write state.
   state_policy = {
     for name, r in var.roles : name => jsonencode({
       Version = "2012-10-17"
       Statement = concat(
         [{
-          Sid      = "ListState"
-          Effect   = "Allow"
-          Action   = ["s3:ListBucket"]
-          Resource = r.state_bucket_arn
+          Sid       = "ListState"
+          Effect    = "Allow"
+          Action    = ["s3:ListBucket"]
+          Resource  = r.state_bucket_arn
+          Condition = { StringLike = { "s3:prefix" = [for p in r.state_key_prefixes : "${p}*"] } }
         }],
         [{
           Sid      = r.mode == "plan" ? "ReadState" : "ReadWriteState"
           Effect   = "Allow"
           Action   = r.mode == "plan" ? ["s3:GetObject"] : ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-          Resource = "${r.state_bucket_arn}/*"
+          Resource = [for p in r.state_key_prefixes : "${r.state_bucket_arn}/${p}*"]
         }],
         r.mode == "plan" ? [{
           Sid      = "LockState"
           Effect   = "Allow"
           Action   = ["s3:PutObject", "s3:DeleteObject"]
-          Resource = "${r.state_bucket_arn}/*.tflock"
+          Resource = [for p in r.state_key_prefixes : "${r.state_bucket_arn}/${p}*.tflock"]
         }] : [],
       )
     }) if r.state_bucket_arn != null
@@ -56,7 +58,7 @@ locals {
 
   policy_attachments = merge([
     for name, r in var.roles : {
-      for arn in(r.mode == "plan" ? distinct(concat(["arn:aws:iam::aws:policy/ReadOnlyAccess"], r.policy_arns)) : r.policy_arns) :
+      for arn in(r.mode == "plan" ? ["arn:aws:iam::aws:policy/ReadOnlyAccess"] : r.policy_arns) :
       "${name}/${arn}" => { role = name, policy_arn = arn }
     }
   ]...)
