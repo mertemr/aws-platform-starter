@@ -401,6 +401,12 @@ flowchart LR
 
 - Runs only when the repository variable `AWS_DEPLOY_ENABLED == 'true'`; account IDs come from
   repository variables, roles from `20-account-baseline`.
+- Pull requests plan against dev only. Prod has no pull-request plan role (enforced in IAM by
+  `create_plan_role = false`, asserted by the landing-zone checks); prod is planned inside the
+  apply job, after the environment's reviewers approved it.
+- Every apply depends on the image job, which runs only on `main`, so a manual run from another
+  branch cannot apply. The `dev`, `prod` and `release` environments should also be limited to
+  `main` in the repository settings.
 - Reusable workflow `_terraform.yml` (`workflow_call`): inputs `stack`, `environment`, `mode`.
   Plan on PR with the plan role, posts a summary to the PR; apply on `main` with the apply role,
   dev first, prod behind the `prod` environment's required reviewers.
@@ -460,6 +466,9 @@ AWS, so this does not change what the checks prove.
 - **Secret values out of Terraform** (ADR-0010). A plan role with `ReadOnlyAccess` could read
   any secret Terraform manages. Values now live outside Terraform and plan roles are denied
   `GetSecretValue`.
+- **No prod plan role.** Limiting pull-request plans to dev in the workflow file alone was not
+  enough, since a pull request can edit that file; the prod account simply has no role that
+  trusts pull-request tokens.
 - **SCP hardening** after review: exempt roles are protected from takeover, KMS is no longer
   exempt from the region allow-list, and the audit tag cannot be added, moved or removed.
 - **`terraform validate` runs on stacks only.** A module that requires an aliased provider

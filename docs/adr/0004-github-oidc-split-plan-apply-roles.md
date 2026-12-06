@@ -17,6 +17,8 @@ including one from a compromised branch, runs with write access.
 - An **apply** role per repository and environment: trust
   `sub = repo:<owner>/<repo>:environment:<env>`, so only jobs that passed the environment's
   protection rules (required reviewers for prod) can assume it.
+- Pull requests plan against dev only. The prod account has no plan role at all
+  (`create_plan_role = false`), so editing the workflow cannot widen a pull request to prod.
 - `aud` is pinned to `sts.amazonaws.com`. Wildcard `sub` values are rejected by variable validation.
 
 ## Consequences
