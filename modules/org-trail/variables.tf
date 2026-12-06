@@ -75,3 +75,15 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "protection_tag" {
+  description = "Tag that the protect-audit SCP uses to find audit KMS keys."
+  type = object({
+    key   = string
+    value = string
+  })
+  default = {
+    key   = "aps:protection"
+    value = "audit"
+  }
+}

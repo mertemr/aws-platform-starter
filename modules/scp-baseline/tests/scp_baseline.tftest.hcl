@@ -7,10 +7,10 @@ variables {
   exempt_principal_arns = ["arn:aws:iam::*:role/landing-zone-deployer"]
   protected_bucket_arns = ["arn:aws:s3:::org-trail-logs"]
   targets = {
-    deny-leave-organization = ["r-ab12"]
-    region-allow-list       = ["r-ab12"]
-    protect-audit           = ["r-ab12"]
-    deny-root               = ["ou-ab12-11111111", "ou-ab12-22222222"]
+    deny-leave-organization = { root = "r-ab12" }
+    region-allow-list       = { root = "r-ab12" }
+    protect-audit           = { root = "r-ab12" }
+    deny-root               = { security = "ou-ab12-11111111", workloads = "ou-ab12-22222222" }
   }
 }
 
@@ -51,14 +51,47 @@ run "protect_audit_covers_bucket" {
   command = plan
 
   assert {
-    condition     = length(jsondecode(local.policies["protect-audit"]).Statement) == 2
-    error_message = "With a protected bucket the policy needs the S3 statement."
+    condition     = [for st in jsondecode(local.policies["protect-audit"]).Statement : st.Sid] == ["ProtectCloudTrailAndConfig", "ProtectTaggedAuditKeys", "ProtectExemptRoles", "ProtectLogArchiveBuckets"]
+    error_message = "protect-audit must cover trail/config, tagged keys, exempt roles and the bucket."
   }
 
   assert {
     condition     = contains(jsondecode(local.policies["protect-audit"]).Statement[0].Action, "cloudtrail:StopLogging")
     error_message = "StopLogging must be denied."
   }
+}
+
+run "exempt_roles_cannot_be_hijacked" {
+  command = plan
+
+  assert {
+    condition     = jsondecode(local.policies["protect-audit"]).Statement[2].Resource == ["arn:aws:iam::*:role/landing-zone-deployer"]
+    error_message = "Only exempt principals may change the exempt roles."
+  }
+
+  assert {
+    condition     = contains(jsondecode(local.policies["protect-audit"]).Statement[2].Action, "iam:UpdateAssumeRolePolicy")
+    error_message = "Trust policy changes on exempt roles must be denied."
+  }
+}
+
+run "kms_is_not_a_global_service" {
+  command = plan
+
+  assert {
+    condition     = !contains(jsondecode(local.policies["region-allow-list"]).Statement[0].NotAction, "kms:*")
+    error_message = "KMS is regional and must be bound by the region allow-list."
+  }
+}
+
+run "rejects_wildcard_role_name" {
+  command = plan
+
+  variables {
+    exempt_principal_arns = ["arn:aws:iam::*:role/*"]
+  }
+
+  expect_failures = [var.exempt_principal_arns]
 }
 
 run "partial_adoption" {
@@ -87,7 +120,7 @@ run "no_exemptions_means_no_condition" {
   }
 
   assert {
-    condition     = !can(jsondecode(local.policies["protect-audit"]).Statement[0].Condition)
+    condition     = !can(jsondecode(local.policies["protect-audit"]).Statement[0].Condition) && length(jsondecode(local.policies["protect-audit"]).Statement) == 3
     error_message = "No Condition key at all without exempt principals."
   }
 }
@@ -116,7 +149,7 @@ run "rejects_bad_target" {
   command = plan
 
   variables {
-    targets = { deny-root = ["not-an-id"] }
+    targets = { deny-root = { bad = "not-an-id" } }
   }
 
   expect_failures = [var.targets]

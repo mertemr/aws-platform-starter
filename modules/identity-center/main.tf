@@ -14,8 +14,6 @@ locals {
     var.external_group_ids,
     { for name, g in aws_identitystore_group.this : name => g.group_id },
   )
-
-  assignments = { for a in var.assignments : "${a.group}/${a.permission_set}/${a.account_id}" => a }
 }
 
 resource "aws_ssoadmin_permission_set" "this" {
@@ -53,7 +51,7 @@ resource "aws_identitystore_group" "this" {
 }
 
 resource "aws_ssoadmin_account_assignment" "this" {
-  for_each = local.assignments
+  for_each = var.assignments
 
   instance_arn       = local.instance_arn
   permission_set_arn = aws_ssoadmin_permission_set.this[each.value.permission_set].arn

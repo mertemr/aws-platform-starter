@@ -15,10 +15,10 @@ variables {
     Developer = { description = "Power user", session_duration = "PT8H", managed_policy_arns = ["arn:aws:iam::aws:policy/PowerUserAccess"], inline_policy = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
   }
   groups = { platform = {}, developers = {} }
-  assignments = [
-    { group = "platform", permission_set = "ReadOnly", account_id = "111111111111" },
-    { group = "developers", permission_set = "Developer", account_id = "111111111111" },
-  ]
+  assignments = {
+    "platform/dev"   = { group = "platform", permission_set = "ReadOnly", account_id = "111111111111" }
+    "developers/dev" = { group = "developers", permission_set = "Developer", account_id = "111111111111" }
+  }
 }
 
 run "creates_sets_policies_and_assignments" {
@@ -54,7 +54,7 @@ run "external_groups_can_be_assigned" {
   }
 
   assert {
-    condition     = aws_ssoadmin_account_assignment.this["platform/ReadOnly/111111111111"].principal_id == "906700aaaa-11111111-2222-3333-4444-555555555555"
+    condition     = aws_ssoadmin_account_assignment.this["platform/dev"].principal_id == "906700aaaa-11111111-2222-3333-4444-555555555555"
     error_message = "External group IDs must be used as principals."
   }
 }
@@ -63,10 +63,10 @@ run "rejects_unknown_permission_set" {
   command = plan
 
   variables {
-    assignments = [{ group = "platform", permission_set = "Admin", account_id = "111111111111" }]
+    assignments = { "platform/dev" = { group = "platform", permission_set = "Admin", account_id = "111111111111" } }
   }
 
-  expect_failures = [aws_ssoadmin_account_assignment.this["platform/Admin/111111111111"]]
+  expect_failures = [aws_ssoadmin_account_assignment.this["platform/dev"]]
 }
 
 run "rejects_long_session" {
@@ -74,7 +74,7 @@ run "rejects_long_session" {
 
   variables {
     permission_sets = { Admin = { description = "x", session_duration = "PT24H", managed_policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"] } }
-    assignments     = []
+    assignments     = {}
   }
 
   expect_failures = [var.permission_sets]
@@ -85,7 +85,7 @@ run "rejects_policyless_set" {
 
   variables {
     permission_sets = { Empty = { description = "x" } }
-    assignments     = []
+    assignments     = {}
   }
 
   expect_failures = [var.permission_sets]

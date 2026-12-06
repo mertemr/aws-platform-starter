@@ -16,12 +16,16 @@ variable "enabled" {
 }
 
 variable "targets" {
-  description = "Root, OU or account IDs to attach each policy to, keyed by policy name."
-  type        = map(list(string))
+  description = <<-EOT
+    Where to attach each policy: policy name => { label => root, OU or account ID }.
+    Labels are static names chosen by the caller ("root", "workloads"), so the plan works
+    even when the IDs are only known after apply.
+  EOT
+  type        = map(map(string))
 
   validation {
     condition = alltrue(flatten([
-      for ids in values(var.targets) : [for id in ids : can(regex("^(r-[0-9a-z]{4,32}|ou-[0-9a-z]{4,32}-[a-z0-9]{8,32}|[0-9]{12})$", id))]
+      for ids in values(var.targets) : [for id in values(ids) : id == null || can(regex("^(r-[0-9a-z]{4,32}|ou-[0-9a-z]{4,32}-[a-z0-9]{8,32}|[0-9]{12})$", id))]
     ]))
     error_message = "Targets must be root (r-...), OU (ou-...) or 12-digit account IDs."
   }
@@ -43,16 +47,37 @@ variable "global_service_actions" {
   default = [
     "account:*", "acm:*", "aws-marketplace:*", "aws-portal:*", "budgets:*", "ce:*",
     "cloudfront:*", "cur:*", "globalaccelerator:*", "health:*", "iam:*", "identitystore:*",
-    "kms:*", "organizations:*", "pricing:*", "route53:*", "route53domains:*",
+    "organizations:*", "pricing:*", "route53:*", "route53domains:*",
     "s3:GetAccountPublic*", "s3:ListAllMyBuckets", "s3:PutAccountPublic*", "shield:*",
     "sso:*", "sts:*", "support:*", "trustedadvisor:*", "waf:*", "wafv2:*",
   ]
 }
 
 variable "exempt_principal_arns" {
-  description = "Principals (ARN patterns) not bound by region-allow-list and protect-audit: break-glass and the landing-zone deployer."
+  description = <<-EOT
+    Role ARN patterns not bound by region-allow-list and protect-audit: break-glass and the
+    landing-zone deployer. Exemption is by name, so protect-audit also stops everyone else from
+    creating, editing or deleting roles that match these patterns.
+  EOT
   type        = list(string)
   default     = []
+
+  validation {
+    condition     = alltrue([for a in var.exempt_principal_arns : can(regex("^arn:aws[a-z-]*:iam::(\\*|[0-9]{12}):role/[A-Za-z0-9+=,.@_/-]+$", a))])
+    error_message = "Exempt principals must be role ARNs with an exact role name (an account wildcard is allowed, a name wildcard is not)."
+  }
+}
+
+variable "protection_tag" {
+  description = "Tag key and value that mark audit resources (the trail KMS key). Tagged resources cannot be disabled, deleted, re-keyed or untagged by anyone but exempt principals."
+  type = object({
+    key   = string
+    value = string
+  })
+  default = {
+    key   = "aps:protection"
+    value = "audit"
+  }
 }
 
 variable "protected_bucket_arns" {

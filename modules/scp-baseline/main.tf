@@ -50,6 +50,39 @@ locals {
           ]
           Resource = "*"
         }, local.exempt_statement_condition)],
+        [{
+          Sid    = "ProtectTaggedAuditKeys"
+          Effect = "Deny"
+          Action = [
+            "kms:CreateGrant",
+            "kms:DeleteAlias",
+            "kms:DisableKey",
+            "kms:DisableKeyRotation",
+            "kms:PutKeyPolicy",
+            "kms:ScheduleKeyDeletion",
+            "kms:UntagResource",
+            "kms:UpdateAlias",
+          ]
+          Resource  = "*"
+          Condition = merge({ StringEquals = { "aws:ResourceTag/${var.protection_tag.key}" = var.protection_tag.value } }, local.exempt_condition)
+        }],
+        length(var.exempt_principal_arns) == 0 ? [] : [merge({
+          Sid    = "ProtectExemptRoles"
+          Effect = "Deny"
+          Action = [
+            "iam:AttachRolePolicy",
+            "iam:CreateRole",
+            "iam:DeleteRole",
+            "iam:DeleteRolePermissionsBoundary",
+            "iam:DeleteRolePolicy",
+            "iam:DetachRolePolicy",
+            "iam:PutRolePermissionsBoundary",
+            "iam:PutRolePolicy",
+            "iam:UpdateAssumeRolePolicy",
+            "iam:UpdateRole",
+          ]
+          Resource = var.exempt_principal_arns
+        }, local.exempt_statement_condition)],
         length(var.protected_bucket_arns) == 0 ? [] : [merge({
           Sid    = "ProtectLogArchiveBuckets"
           Effect = "Deny"
@@ -59,6 +92,7 @@ locals {
             "s3:PutBucketObjectLockConfiguration",
             "s3:PutBucketPolicy",
             "s3:PutBucketVersioning",
+            "s3:PutEncryptionConfiguration",
             "s3:PutLifecycleConfiguration",
           ]
           Resource = var.protected_bucket_arns
@@ -81,7 +115,7 @@ locals {
   policies = { for name in var.enabled : name => jsonencode(local.documents[name]) }
 
   attachments = merge([
-    for name, ids in var.targets : { for id in ids : "${name}/${id}" => { policy = name, target = id } }
+    for name, ids in var.targets : { for label, id in ids : "${name}/${label}" => { policy = name, target = id } }
     if contains(var.enabled, name)
   ]...)
 }

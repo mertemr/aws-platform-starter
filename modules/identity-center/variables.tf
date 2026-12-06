@@ -31,16 +31,16 @@ variable "external_group_ids" {
 }
 
 variable "assignments" {
-  description = "Which group gets which permission set in which account."
-  type = list(object({
+  description = "Which group gets which permission set in which account, keyed by a static label (e.g. \"developers/dev\") so plans work before account IDs exist."
+  type = map(object({
     group          = string
     permission_set = string
     account_id     = string
   }))
-  default = []
+  default = {}
 
   validation {
-    condition     = alltrue([for a in var.assignments : can(regex("^[0-9]{12}$", a.account_id))])
+    condition     = alltrue([for a in values(var.assignments) : a.account_id == null || can(regex("^[0-9]{12}$", a.account_id))])
     error_message = "assignments[*].account_id must be 12 digits."
   }
 }

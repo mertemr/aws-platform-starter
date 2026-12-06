@@ -28,7 +28,8 @@ resource "aws_kms_key" "trail" {
   description             = "Organization CloudTrail logs"
   enable_key_rotation     = true
   deletion_window_in_days = 30
-  tags                    = var.tags
+  # The protect-audit SCP denies disabling, deleting or re-keying keys with this tag.
+  tags = merge(var.tags, { (var.protection_tag.key) = var.protection_tag.value })
 
   policy = jsonencode({
     Version = "2012-10-17"
