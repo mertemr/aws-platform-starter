@@ -19,7 +19,7 @@ variables {
   image                  = "111111111111.dkr.ecr.us-east-1.amazonaws.com/example-app:1.0.0"
   environment            = { APP_ENV = "dev" }
   secrets = {
-    API_TOKEN    = "arn:aws:secretsmanager:us-east-1:111111111111:secret:example-app/api-token-AbCdEf"
+    API_TOKEN    = "arn:aws:secretsmanager:us-east-1:111111111111:secret:example-app/api-token-Q1w2E3"
     DB_PASSWORD  = "arn:aws:secretsmanager:us-east-1:111111111111:secret:example-app/db-XyZ123:password::"
     FEATURE_FLAG = "arn:aws:ssm:us-east-1:111111111111:parameter/example-app/feature-flag"
   }
@@ -58,7 +58,7 @@ run "execution_role_reads_exactly_the_secrets" {
 
   assert {
     condition = jsondecode(aws_iam_role_policy.execution_secrets[0].policy).Statement[0].Resource == [
-      "arn:aws:secretsmanager:us-east-1:111111111111:secret:example-app/api-token-AbCdEf",
+      "arn:aws:secretsmanager:us-east-1:111111111111:secret:example-app/api-token-Q1w2E3",
       "arn:aws:secretsmanager:us-east-1:111111111111:secret:example-app/db-XyZ123",
     ]
     error_message = "IAM resources are the secret ARNs with JSON-key suffixes stripped."

@@ -1,11 +1,11 @@
 {
   "id": "o-replaceme01",
-  "root_id": "r-abcd",
+  "root_id": "r-ex12",
   "ou_ids": {
-    "Security": "ou-abcd-11111111",
-    "Infrastructure": "ou-abcd-22222222",
-    "Workloads": "ou-abcd-33333333",
-    "Workloads/Dev": "ou-abcd-44444444",
-    "Workloads/Prod": "ou-abcd-55555555"
+    "Security": "ou-ex12-11111111",
+    "Infrastructure": "ou-ex12-22222222",
+    "Workloads": "ou-ex12-33333333",
+    "Workloads/Dev": "ou-ex12-44444444",
+    "Workloads/Prod": "ou-ex12-55555555"
   }
 }

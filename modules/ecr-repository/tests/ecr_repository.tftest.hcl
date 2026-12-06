@@ -4,7 +4,7 @@ mock_provider "aws" {
 
 variables {
   name           = "example-app"
-  pull_org_paths = ["o-abcdef1234/r-ab12/ou-ab12-11111111/*"]
+  pull_org_paths = ["o-exampleorg1/r-ab12/ou-ab12-11111111/*"]
 }
 
 run "secure_defaults" {

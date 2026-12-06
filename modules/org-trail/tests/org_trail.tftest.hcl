@@ -23,7 +23,7 @@ mock_provider "aws" {
 
 variables {
   bucket_name     = "org-trail-logs"
-  organization_id = "o-abcdef1234"
+  organization_id = "o-exampleorg1"
 }
 
 run "trail_is_org_wide_and_validated" {
@@ -68,7 +68,7 @@ run "bucket_policy_pins_trail_and_paths" {
   }
 
   assert {
-    condition     = contains(local.bucket_policy.Statement[2].Resource, "arn:aws:s3:::org-trail-logs/AWSLogs/o-abcdef1234/*")
+    condition     = contains(local.bucket_policy.Statement[2].Resource, "arn:aws:s3:::org-trail-logs/AWSLogs/o-exampleorg1/*")
     error_message = "Member-account logs land under the organization ID path."
   }
 }

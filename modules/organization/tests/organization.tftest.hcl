@@ -3,9 +3,9 @@ mock_provider "aws" {
 
   mock_resource "aws_organizations_organization" {
     defaults = {
-      id                = "o-abcdef1234"
+      id                = "o-exampleorg1"
       master_account_id = "000000000000"
-      roots             = [{ id = "r-ab12", arn = "arn:aws:organizations::000000000000:root/o-abcdef1234/r-ab12", name = "Root", policy_types = [] }]
+      roots             = [{ id = "r-ab12", arn = "arn:aws:organizations::000000000000:root/o-exampleorg1/r-ab12", name = "Root", policy_types = [] }]
     }
   }
 }

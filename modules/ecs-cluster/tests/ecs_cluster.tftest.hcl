@@ -39,7 +39,7 @@ run "https_redirects_http" {
   command = plan
 
   variables {
-    certificate_arn = "arn:aws:acm:us-east-1:111111111111:certificate/abc"
+    certificate_arn = "arn:aws:acm:us-east-1:111111111111:certificate/example"
   }
 
   assert {
