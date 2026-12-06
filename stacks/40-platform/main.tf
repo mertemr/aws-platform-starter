@@ -1,4 +1,5 @@
-# Per-environment runtime: network, ECS cluster with Fargate and Fargate Spot, shared ALB.
+# Per-environment runtime: network, ECS cluster with Fargate and Fargate Spot, shared ALB, and
+# the secret containers services read at start.
 
 locals {
   is_local     = var.aws_endpoint != null
@@ -23,6 +24,19 @@ module "cluster" {
   public_subnet_ids   = module.network.public_subnet_ids
   certificate_arn     = var.certificate_arn
   deletion_protection = var.alb_deletion_protection
+}
+
+module "secrets" {
+  source = "../../modules/service-secrets"
+
+  environment             = var.environment
+  services                = var.service_secrets
+  recovery_window_in_days = var.secret_recovery_window_days
+}
+
+output "secret_arns" {
+  description = "Secret ARNs keyed by <service>/<name>."
+  value       = module.secrets.secret_arns
 }
 
 output "vpc_id" {

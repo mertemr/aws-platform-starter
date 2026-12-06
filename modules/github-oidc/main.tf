@@ -104,6 +104,26 @@ resource "aws_iam_role_policy" "state" {
   policy = each.value
 }
 
+# ReadOnlyAccess would let anyone who can open a pull request read secret values. Terraform in
+# this repository never reads them: secrets live in Secrets Manager and their values are set
+# outside Terraform, so plan roles lose nothing. (SSM Parameter Store is for configuration
+# only; ReadOnlyAccess can decrypt SecureString parameters.)
+resource "aws_iam_role_policy" "deny_secret_values" {
+  for_each = { for k, r in var.roles : k => r if r.mode == "plan" }
+
+  name = "deny-secret-values"
+  role = aws_iam_role.this[each.key].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "NoSecretValues"
+      Effect   = "Deny"
+      Action   = ["secretsmanager:BatchGetSecretValue", "secretsmanager:GetSecretValue"]
+      Resource = "*"
+    }]
+  })
+}
+
 resource "aws_iam_role_policy" "inline" {
   for_each = { for k, r in var.roles : k => r if r.inline_policy != null }
 

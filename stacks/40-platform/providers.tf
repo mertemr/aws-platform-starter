@@ -27,12 +27,14 @@ provider "aws" {
   dynamic "endpoints" {
     for_each = local.is_local ? [var.aws_endpoint] : []
     content {
-      ec2   = endpoints.value
-      ecs   = endpoints.value
-      elbv2 = endpoints.value
-      iam   = endpoints.value
-      logs  = endpoints.value
-      sts   = endpoints.value
+      ec2            = endpoints.value
+      ecs            = endpoints.value
+      elbv2          = endpoints.value
+      iam            = endpoints.value
+      kms            = endpoints.value
+      logs           = endpoints.value
+      secretsmanager = endpoints.value
+      sts            = endpoints.value
     }
   }
 

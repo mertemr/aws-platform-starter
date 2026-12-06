@@ -74,3 +74,15 @@ variable "alb_deletion_protection" {
   type        = bool
   default     = true
 }
+
+variable "service_secrets" {
+  description = "Secret containers to create per service; values are set outside Terraform."
+  type        = map(list(string))
+  default     = {}
+}
+
+variable "secret_recovery_window_days" {
+  description = "Recovery window for deleted secrets; 0 for throwaway environments."
+  type        = number
+  default     = 7
+}

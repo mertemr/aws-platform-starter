@@ -105,3 +105,9 @@ variable "capacity" {
   })
   default = {}
 }
+
+variable "log_level" {
+  description = "Application log level (configuration, not a secret)."
+  type        = string
+  default     = "info"
+}

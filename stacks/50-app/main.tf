@@ -41,38 +41,24 @@ data "aws_subnets" "private" {
   tags = { Tier = "private" }
 }
 
-# --- Secrets --------------------------------------------------------------------------
-# The values are generated as ephemeral values and written with write-only arguments, so they
-# never appear in plan output or state. Bump the version to rotate.
+# --- Secrets and configuration --------------------------------------------------------
+# Secret containers and their key come from 40-platform; values are set outside Terraform.
+# This stack only reads metadata, so a plan never needs (or gets) the values.
 
-ephemeral "random_password" "api_token" {
-  length  = 40
-  special = false
+data "aws_secretsmanager_secret" "api_token" {
+  name = "${local.service}/${var.environment}/api-token"
 }
 
-resource "aws_secretsmanager_secret" "api_token" {
-  name                    = "${local.service}/${var.environment}/api-token"
-  description             = "API token for ${local.service}"
-  recovery_window_in_days = local.is_local ? 0 : 7
+data "aws_secretsmanager_secret" "signing_key" {
+  name = "${local.service}/${var.environment}/signing-key"
 }
 
-resource "aws_secretsmanager_secret_version" "api_token" {
-  secret_id                = aws_secretsmanager_secret.api_token.id
-  secret_string_wo         = ephemeral.random_password.api_token.result
-  secret_string_wo_version = 1
-}
-
-ephemeral "random_password" "signing_key" {
-  length  = 32
-  special = false
-}
-
-resource "aws_ssm_parameter" "signing_key" {
-  name             = "/${local.service}/${var.environment}/signing-key"
-  description      = "Signing key for ${local.service}"
-  type             = "SecureString"
-  value_wo         = ephemeral.random_password.signing_key.result
-  value_wo_version = 1
+# Non-secret configuration lives in Parameter Store and is injected the same way.
+resource "aws_ssm_parameter" "log_level" {
+  name        = "/${local.service}/${var.environment}/log-level"
+  description = "Log level for ${local.service}"
+  type        = "String"
+  value       = var.log_level
 }
 
 # --- Service --------------------------------------------------------------------------
@@ -104,13 +90,13 @@ module "service" {
   }
 
   secrets = {
-    API_TOKEN   = aws_secretsmanager_secret.api_token.arn
-    SIGNING_KEY = aws_ssm_parameter.signing_key.arn
+    API_TOKEN   = data.aws_secretsmanager_secret.api_token.arn
+    SIGNING_KEY = data.aws_secretsmanager_secret.signing_key.arn
+    LOG_LEVEL   = aws_ssm_parameter.log_level.arn
   }
+  secrets_kms_key_arns = distinct([data.aws_secretsmanager_secret.api_token.kms_key_id, data.aws_secretsmanager_secret.signing_key.kms_key_id])
 
   tags = { Service = local.service }
-
-  depends_on = [aws_secretsmanager_secret_version.api_token]
 }
 
 output "url" {

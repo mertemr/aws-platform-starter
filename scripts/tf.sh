@@ -118,6 +118,9 @@ if [[ "$TARGET" == local && "$ACCOUNT" != management ]]; then
   export TF_VAR_assume_role_arn="arn:aws:iam::$TARGET_ID:role/$ROLE_NAME"
 fi
 [[ -f "$ACCOUNTS_FILE" ]] && export TF_VAR_account_ids="$(cat "$ACCOUNTS_FILE")"
+# Inside GitHub Actions the OIDC roles must trust the repository that is running, so the
+# integration job can prove the trust policy with a real token.
+[[ "$TARGET" == local ]] && export TF_VAR_github_repository="${GITHUB_REPOSITORY:-example-org/aws-platform-starter}"
 ORG_FILE="$(dirname "$ACCOUNTS_FILE")/organization.json"
 [[ -f "$ORG_FILE" ]] && export TF_VAR_organization="$(cat "$ORG_FILE")"
 

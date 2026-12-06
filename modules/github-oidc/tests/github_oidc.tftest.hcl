@@ -62,6 +62,20 @@ run "plan_role_can_lock_but_not_write_state" {
   }
 }
 
+run "plan_role_cannot_read_secret_values" {
+  command = plan
+
+  assert {
+    condition     = keys(aws_iam_role_policy.deny_secret_values) == ["gh-plan"]
+    error_message = "Only plan roles get the secret-value deny."
+  }
+
+  assert {
+    condition     = contains(jsondecode(aws_iam_role_policy.deny_secret_values["gh-plan"].policy).Statement[0].Action, "secretsmanager:GetSecretValue")
+    error_message = "GetSecretValue must be denied."
+  }
+}
+
 run "apply_role_bound_to_environment" {
   command = plan
 
