@@ -1,6 +1,6 @@
 # 0005. Fargate Spot with an on-demand base
 
-Status: Proposed
+Status: Accepted (2026-12-06)
 
 ## Context
 

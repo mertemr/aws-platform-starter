@@ -1,6 +1,6 @@
 # 0001. Floci as the local and CI AWS emulator
 
-Status: Proposed
+Status: Accepted (2026-12-06)
 
 ## Context
 

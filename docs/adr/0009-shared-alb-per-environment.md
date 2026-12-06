@@ -1,6 +1,6 @@
 # 0009. One shared ALB per environment
 
-Status: Proposed
+Status: Accepted (2026-12-06)
 
 ## Context
 

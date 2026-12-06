@@ -1,6 +1,7 @@
 # Design
 
-Status: draft for review. Nothing below is built yet.
+Status: built. Approved 2026-12-06; this document describes what is in the repository, and the
+[validation matrix](#validation-matrix) says what each part was proven against.
 
 `aws-platform-starter` is a Terraform reference for two layers of AWS platform work:
 
@@ -93,7 +94,7 @@ can adopt them one at a time.
 |--------|--------|
 | `deny-leave-organization` | Deny `organizations:LeaveOrganization`. |
 | `region-allow-list` | Deny everything outside an allow-list of regions, except global services (IAM, Organizations, STS, Route 53, CloudFront, Budgets, Support, and the rest of the usual list). Exempts a break-glass role. |
-| `protect-audit` | Deny stopping, deleting or changing CloudTrail and AWS Config, and deny deleting or reconfiguring the log-archive bucket. Exempts the role Terraform uses in the management account. |
+| `protect-audit` | Deny stopping, deleting or changing CloudTrail and AWS Config; deny deleting or reconfiguring the log-archive bucket (policy, versioning, Object Lock, encryption, lifecycle); deny disabling, deleting, re-keying or re-tagging KMS keys tagged `aps:protection=audit`; deny adding or removing that tag anywhere; deny editing the exempt roles themselves, so nobody can create a role with an exempt name or take one over. Exempt roles (deployer, break-glass) are named exactly; wildcards in role names are rejected. |
 | `deny-root` | Deny all actions for `arn:aws:iam::*:root` in member accounts. Attached to Workloads and Infrastructure, not to the root. |
 
 ## Repository layout
@@ -111,20 +112,22 @@ can adopt them one at a time.
 │   ├── ecr-repository/       # repository, lifecycle, scan on push, immutable tags, org pull policy
 │   ├── ecs-cluster/          # cluster, capacity providers, Container Insights, shared ALB
 │   ├── ecs-service/          # task def, service, target group + rule, autoscaling, IAM, logs, secrets
-│   └── budgets/              # account budget + tag budgets + notifications
+│   ├── budgets/              # account budget + tag budgets + notifications
+│   └── service-secrets/      # Secrets Manager containers + KMS key; values set outside Terraform
 ├── stacks/                   # root modules: one state file each
 │   ├── 00-bootstrap/         # management account state bucket (local state, then migrated)
 │   ├── 10-organization/      # organization + scp-baseline + identity-center
 │   ├── 11-log-archive/       # org-trail (two providers: management + log-archive)
 │   ├── 20-account-baseline/  # per account: state-backend, github-oidc, budgets
 │   ├── 30-shared-services/   # ecr-repository
-│   ├── 40-platform/          # per env: network + ecs-cluster
+│   ├── 40-platform/          # per env: network + ecs-cluster + service-secrets
 │   └── 50-app/               # per env: ecs-service for the example app
 ├── app/                      # example Go service + multi-arch Dockerfile
 ├── envs/                     # tfvars per target: local (Floci), dev, prod
-├── tests/integration/        # scripts the Floci integration job runs (smoke + guardrail asserts)
+├── scripts/                  # tf.sh (backend, accounts, safety rails), bootstrap, image push, secret seeding
+├── tests/integration/        # landing_zone.sh, platform.sh, github_oidc.sh: assertions on Floci
 ├── compose.yaml              # Floci, pinned, same file for local and CI
-├── Makefile                  # up, bootstrap, apply-all, smoke, test, down
+├── Makefile                  # up, all, smoke, drift, test, down (make help)
 ├── .github/workflows/        # ci, integration, deploy + reusable workflows
 └── docs/                     # design, ADRs, spike results
 ```
@@ -132,7 +135,11 @@ can adopt them one at a time.
 Modules never declare `provider` or `backend` blocks; stacks do. Stacks with more than one
 account use provider aliases and pass them in with `providers = { ... }`.
 
-Numbered stack names give the apply order. `make apply-all` runs them in that order.
+Numbered stack names give the apply order. `make all` runs them in that order.
+
+Module inputs that feed `for_each` use static keys chosen by the caller (`{ workloads = ou-id }`,
+`"developers/workload-dev" = {...}`), never IDs. A first plan of the whole organization
+therefore works before any account exists.
 
 ## Modules
 
@@ -156,13 +163,15 @@ rejects an account whose `ou` is not a declared path.
 | Inputs | Outputs |
 |--------|---------|
 | `allowed_regions`: list(string), non-empty | `policy_ids` (map name ⇒ id) |
-| `targets`: map of policy name ⇒ list of root/OU/account IDs | |
-| `exempt_principal_arns`: list(string), break-glass + Terraform roles | |
+| `targets`: map of policy name ⇒ map of static label ⇒ root/OU/account ID | `documents` (rendered JSON) |
+| `exempt_principal_arns`: exact role ARNs (account wildcard allowed, name wildcard rejected) | |
+| `protection_tag`: `{ key, value }`, default `aps:protection = audit` | |
 | `protected_bucket_arns`: list(string), log-archive bucket | |
 | `enabled`: set(string) of policy names, default all | |
 
-Documents are built with `aws_iam_policy_document` and checked in tests against the SCP size
-limit (5,120 characters).
+Documents are built with `jsonencode`, not `aws_iam_policy_document`, so `terraform test` can
+assert their content on a mocked provider. A precondition enforces the SCP size limit
+(5,120 characters).
 
 ### identity-center
 
@@ -170,7 +179,8 @@ limit (5,120 characters).
 |--------|---------|
 | `permission_sets`: map of `{ description, session_duration, managed_policy_arns, inline_policy = optional(string) }` | `permission_set_arns` |
 | `groups`: map of `{ description }`, created in the Identity Store | `group_ids` |
-| `assignments`: list of `{ group, permission_set, account_id }` | |
+| `assignments`: map of static label ⇒ `{ group, permission_set, account_id }` | |
+| `external_group_ids`: groups synced from an IdP (SCIM), by name | |
 
 Default permission sets in `stacks/10-organization`: `PlatformAdmin`, `Developer`
 (power user, no IAM), `ReadOnly`, `Billing`.
@@ -206,13 +216,16 @@ S3 native locking (`use_lockfile = true`); no DynamoDB table. See ADR-0003.
 | Inputs | Outputs |
 |--------|---------|
 | `create_provider`: bool, default true (one provider per account) | `provider_arn` |
-| `roles`: map of `{ repository, environments = list(string), branch = optional(string), mode = "plan" or "apply", policy_arns, state_bucket_arn }` | `role_arns` |
+| `roles`: map of `{ repository, mode = "plan" or "apply", environments, policy_arns, inline_policy, state_bucket_arn, state_key_prefixes }` | `role_arns`, `subjects` |
 
 Trust policy pins `aud = sts.amazonaws.com` and an exact `sub`:
 `repo:<owner>/<repo>:environment:<env>` for apply roles,
 `repo:<owner>/<repo>:pull_request` for plan roles. Wildcard subjects are rejected by
-variable validation. Plan roles get `ReadOnlyAccess` plus state-bucket read and lock-file write;
-apply roles get a scoped policy. See ADR-0004.
+variable validation. Plan roles get `ReadOnlyAccess`, an explicit deny on Secrets Manager values,
+and state read plus lock-file writes under `state_key_prefixes`; they accept no other policy.
+Apply roles get the policies they are given and state read/write. See ADR-0004 and the module
+README for the limits (ReadOnlyAccess can still read SSM SecureString values and any state
+object in the account's bucket).
 
 ### network
 
@@ -252,13 +265,27 @@ all ALBs share one address and port, so a shared ALB is also what works on Floci
 | `capacity`: `{ on_demand_base = 1, on_demand_weight = 1, spot_weight = 3 }` | `target_group_arn` |
 | `environment`: map(string) | `task_role_arn`, `execution_role_arn` |
 | `secrets`: map of name ⇒ Secrets Manager or SSM ARN (injected with `valueFrom`) | `log_group_name` |
+| `secrets_kms_key_arns`: customer-managed keys the execution role may decrypt with | `security_group_id` |
 | `listener_arn`, `host_headers` or `path_patterns`, `rule_priority` | |
 | `autoscaling`: `{ min, max, cpu_target, memory_target }` | |
 | `health_check_path`, `deployment_circuit_breaker` (default on, with rollback) | |
 | `architecture`: `X86_64` or `ARM64` (default `ARM64`, Graviton) | |
 
-The execution role only gets read access to the exact secret and parameter ARNs passed in.
-The `desired_count` is ignored after create so autoscaling owns it.
+The execution role only gets read access to the exact secret and parameter ARNs passed in
+(JSON-key suffixes stripped for IAM). The `desired_count` is ignored after create so autoscaling
+owns it. Containers run with a read-only root filesystem, an init process and a stop timeout
+inside the two-minute Spot notice.
+
+### service-secrets
+
+| Inputs | Outputs |
+|--------|---------|
+| `environment`, `services`: map of service ⇒ secret names | `secret_arns` (by `<service>/<name>`) |
+| `recovery_window_in_days`: default 7 | `kms_key_arn` |
+
+Creates `<service>/<env>/<name>` Secrets Manager secrets encrypted with one customer-managed key
+per environment. It creates no values. See ADR-0010: values are written by rotation or an
+operator (locally by `scripts/seed-secrets.sh`), so no plan, state or plan role ever holds them.
 
 ### budgets
 
@@ -280,9 +307,14 @@ Every stack has the same `providers.tf` shape:
 
 - `allowed_account_ids` is always set. Locally it is the Floci account IDs. A run with real
   credentials against a local tfvars file therefore fails before any API call.
-- `var.aws_endpoint` has no default. Locally it is `http://localhost:4566`; for real AWS it is
-  set to `null` on purpose in `envs/dev.tfvars` and `envs/prod.tfvars`. A `dynamic "endpoints"`
-  block fills every service with it when not null, and the `skip_*` flags follow it.
+- `var.aws_endpoint` has no default. Locally `scripts/tf.sh` sets it to `http://localhost:4566`;
+  for real AWS `envs/aws/common.tfvars` sets it to `null` on purpose. A validation accepts only
+  `null` or a localhost URL. A `dynamic "endpoints"` block fills every service the stack uses
+  when it is set.
+- `allowed_account_ids` comes from `scripts/tf.sh`, which resolves the stack's target account
+  from `envs/aws/accounts.json` (AWS) or from the IDs Floci generated (`.build/local/`, written by
+  `scripts/export-org.sh`). Member-account stacks assume `OrganizationAccountAccessRole`
+  locally; in CI the GitHub OIDC role already belongs to the target account.
 - `default_tags` carries the cost allocation tags.
 
 This keeps one code path for Floci and AWS. See ADR-0007.
@@ -294,7 +326,7 @@ This keeps one code path for Floci and AWS. See ADR-0007.
 | 00-bootstrap | management | management bucket (migrated into itself) | `bootstrap.tfstate` |
 | 10-organization | management | management bucket | `organization.tfstate` |
 | 11-log-archive | management + log-archive | management bucket | `log-archive.tfstate` |
-| 20-account-baseline | each member account | management bucket | `account-baseline/<account>.tfstate` |
+| 20-account-baseline | each member account (shared, dev, prod) | management bucket | `account-baseline/<account>.tfstate` |
 | 30-shared-services | shared-services | shared-services bucket | `ecr.tfstate` |
 | 40-platform | workload-<env> | workload-<env> bucket | `platform.tfstate` |
 | 50-app | workload-<env> | workload-<env> bucket | `app/example.tfstate` |
@@ -312,8 +344,12 @@ access (same account); otherwise they are passed as variables or looked up with 
   their values). `GET /healthz` for the ALB.
 - Always sends `Content-Length` (spike finding 12).
 - Multi-stage Dockerfile, `CGO_ENABLED=0` cross-compile with `GOARCH` from BuildKit, distroless
-  static non-root runtime. Multi-arch (`linux/amd64`, `linux/arm64`) without QEMU because Go
-  cross-compiles natively. Unit tests with `go test`.
+  static runtime as UID 65532. Multi-arch (`linux/amd64`, `linux/arm64`) without QEMU because Go
+  cross-compiles natively and the runtime stage has no `RUN`. Unit tests with `go test`.
+- Handles SIGTERM with a 20-second drain, inside the ECS stop timeout and the Spot notice.
+- On AWS the task runs on ARM64 (Graviton). Locally it runs on the Docker host's architecture
+  (`X86_64` on a standard runner), because Floci honours `cpuArchitecture` and an x86 host
+  without QEMU cannot run arm64 images.
 
 ## CI/CD
 
@@ -341,12 +377,12 @@ flowchart LR
 
 ### `integration.yml` (every PR, and nightly against `floci:latest` as an early warning)
 
-1. Start Floci with `docker compose up --wait` from the same `compose.yaml` used locally.
+1. Start Floci with `make up` (`docker compose up --wait`) from the same `compose.yaml` used locally.
    Not a `services:` container: Floci needs the Docker socket, a named user-defined network
    for ECS task containers, and a published ALB port; the job network name of a service
    container is not known ahead of time.
-2. `make bootstrap apply-all ENV=local`.
-3. Build the app, push to the Floci ECR of `shared-services`, roll the ECS service.
+2. `make landing-zone shared-services platform secrets`.
+3. Build the app, push to the Floci ECR of `shared-services`, deploy 0.1.0.
 4. Assertions (`tests/integration/`):
    - `curl` the app through the ALB, check status, version and that secrets are present;
    - tasks are spread over `FARGATE` and `FARGATE_SPOT` with the on-demand base;
@@ -356,18 +392,24 @@ flowchart LR
    - **OIDC**: request a real GitHub OIDC token (`id-token: write`), call
      `AssumeRoleWithWebIdentity` on Floci, which verifies it against GitHub's JWKS; check the
      matching `sub` is accepted and a wrong environment `sub` is refused.
-5. `terraform destroy` for `50-app` and `40-platform` (proves clean teardown), then
-   `docker compose down -v`. The landing zone is not destroyed: closed accounts and Object Lock
+5. Roll to 0.2.0 and check the new version serves; `make drift` must show no changes.
+6. `terraform destroy` for `50-app` and `40-platform` (proves clean teardown), then
+   `make down`. The landing zone is not destroyed: closed accounts and Object Lock
    refuse it by design (spike finding 20).
 
 ### `deploy.yml` (real AWS, disabled until configured)
 
-- Runs only when the repository variable `AWS_DEPLOY_ENABLED == 'true'`.
+- Runs only when the repository variable `AWS_DEPLOY_ENABLED == 'true'`; account IDs come from
+  repository variables, roles from `20-account-baseline`.
 - Reusable workflow `_terraform.yml` (`workflow_call`): inputs `stack`, `environment`, `mode`.
   Plan on PR with the plan role, posts a summary to the PR; apply on `main` with the apply role,
   dev first, prod behind the `prod` environment's required reviewers.
-- Saved plan files are applied as-is (`terraform apply plan.tfplan`), so what was reviewed is
-  what is applied.
+- An apply job plans and applies its own saved plan file in one job, after the environment's
+  reviewers approved the job. The pull request plan is the review artefact; the apply plan
+  is shown in the job summary. (Carrying the PR's plan file to main would apply a plan made
+  against older state.)
+- The image is built once on main (multi-arch, SBOM and provenance), tagged with the commit SHA
+  in the immutable shared-services repository, and the same tag is deployed to dev and prod.
 
 ## Test strategy
 
@@ -378,39 +420,59 @@ flowchart LR
 | Integration | Floci + shell/`aws` CLI asserts | Real API calls, ordering, cross-account roles, guardrail enforcement, a running container behind an ALB | integration.yml |
 | Real AWS | `deploy.yml` plan/apply | Networking, Spot, scaling, alerts, sign-in | user-run, not in CI by default |
 
-Unit tests use `command = plan` against mocked providers and `expect_failures` for validation
-rules. Module tests that need provider-computed values set them with `override_resource`.
+Unit tests use `command = plan` against mocked providers (`override_during = plan`) and
+`expect_failures` for validation rules and preconditions: 71 runs across 12 modules. Modules
+that need provider-computed values get them from `mock_data` and `mock_resource` defaults.
 
 ## Validation matrix
 
-What the local run proves, based on the [spike](spike-floci.md):
+What a local run proves. "Asserted" means a check in `tests/integration/` fails if the
+behaviour breaks; it runs in CI on every pull request.
 
 | Capability | Floci (CI) | Needs real AWS |
 |------------|-----------|----------------|
-| Organization, OUs, accounts | Yes | Account email verification, closing accounts for real |
-| SCP enforcement | Yes, with enforcement on | Global-service exemptions on every AWS API |
-| Identity Center permission sets and assignments | Control plane | Sign-in, portal, SCIM from an IdP |
-| Cross-account `AssumeRole` | Yes | |
-| IAM policy enforcement (plan vs apply role) | Yes, with enforcement on | Exotic condition keys |
-| GitHub OIDC trust | Yes, inside GitHub Actions with a real token | Running from outside Actions |
-| Org CloudTrail delivery to Object Lock bucket | Delivery + lock | Digest validation, other-account events |
-| S3 backend with native locking | Yes | |
-| VPC, subnets, NAT, routes | Resources only | Packet routing, NAT egress |
-| Security groups | Resources only | Traffic filtering (Floci can enforce with nftables; not used) |
-| ECR push, lifecycle | Push yes, lifecycle sweep | Scan findings, cross-account pull policy enforcement |
-| ECS Fargate + Spot capacity split | Yes, real containers | Spot interruption, Fargate platform behaviour |
-| Secrets via `valueFrom` | Yes | KMS grants on customer-managed keys |
-| ALB routing to tasks | HTTP yes | HTTPS with ACM, WAF |
-| Autoscaling | Registration | Scaling events |
+| Organization, nested OUs, accounts | Asserted | Account email verification, closing accounts for real |
+| SCPs: leave-org, region allow-list, audit protection, deny root | Asserted: denials and controls, with enforcement on | Every service's global-endpoint quirks under the region list |
+| Identity Center permission sets and group assignments | Asserted (control plane) | Sign-in, access portal, SCIM from an IdP |
+| Cross-account access via `OrganizationAccountAccessRole` | Used by every member stack | |
+| IAM: plan role cannot read secret values, CI roles cannot be assumed without a token | Asserted | |
+| GitHub OIDC trust (`aud`, `sub`, signature) | Asserted inside GitHub Actions with a real token; forged token refused everywhere | Running from outside Actions |
+| Org CloudTrail settings, Object Lock retention and delete refusal, KMS key protection | Asserted | |
+| Org CloudTrail **delivery** to the log-archive account | **Not emulated**: Floci writes trail logs only to a bucket in the trail's own account (`CloudTrail log flush failed ... The specified bucket does not exist`). Same-account delivery worked in the spike. | Yes |
+| S3 backend with native locking, state per account | Used by every stack; lock contention shown in the spike | |
+| VPC, subnets, NAT, routes, security groups | Resources only | Packet routing, NAT egress, SG filtering |
+| ECR push, cross-account pull from shared-services | Asserted (push and pull work) | Repository policy enforcement, scan findings, lifecycle expiry |
+| ECS Fargate + Spot capacity split | Asserted: on-demand base on FARGATE, the rest on FARGATE_SPOT | Spot interruption, Fargate platform behaviour |
+| ALB host routing, health checks, rolling deploy | Asserted over HTTP | HTTPS with ACM, WAF |
+| Secrets via `valueFrom`, values absent from state | Asserted | KMS grants on customer-managed keys in real IAM evaluation |
+| Autoscaling | Registration only | Scaling events |
 | Budgets, cost allocation tags | Resources only | Spend, alerts, tag activation |
 
-## Risks found in the spike, still open
+Floci also injects its own AWS credentials and endpoint into task containers. Real ECS gives a
+task its task-role credentials through the metadata endpoint instead; the app does not call
+AWS, so this does not change what the checks prove.
 
-- Cross-account ECR pull (`shared-services` repo, `workload-dev` task): Floci pulls through the
-  host Docker daemon, so it will likely work, but the repository policy is not enforced.
-  Fallback: one repository per workload account.
-- `dynamic "endpoints"` in the provider block: standard HCL, but not yet run against
-  `hashicorp/aws` 6.x on Floci. Fallback: `AWS_ENDPOINT_URL` environment variable, which the
-  provider honours, plus `allowed_account_ids` as the safety net.
-- Floci release cadence is fast (2.4 to 2.6 in a month). The image is pinned; a nightly job on
-  `latest` gives early warning.
+## Decisions taken while building
+
+- **Static `for_each` keys.** The first apply failed with "Invalid for_each argument" because
+  attachments and assignments were keyed by IDs known only after apply. Module inputs now take
+  caller-chosen labels.
+- **Secret values out of Terraform** (ADR-0010). A plan role with `ReadOnlyAccess` could read
+  any secret Terraform manages. Values now live outside Terraform and plan roles are denied
+  `GetSecretValue`.
+- **SCP hardening** after review: exempt roles are protected from takeover, KMS is no longer
+  exempt from the region allow-list, and the audit tag cannot be added, moved or removed.
+- **`terraform validate` runs on stacks only.** A module that requires an aliased provider
+  (`org-trail`) cannot be validated alone; every module is validated through the stacks that
+  call it and tested by `terraform test`.
+- **Trivy ignores are inline and justified**: internet-facing ALB (it is the entry point),
+  HTTP listener (redirect-only when a certificate is set), task egress on 443 (AWS APIs through
+  NAT; VPC endpoints would narrow it).
+
+## Future work
+
+- VPC interface endpoints for ECR, Secrets Manager and Logs, then task egress limited to the VPC.
+- An `audit` account with GuardDuty, Security Hub and AWS Config delegated administration.
+- Secret rotation (Lambda) instead of `scripts/seed-secrets.sh`.
+- A dedicated landing-zone deployer role in member accounts instead of
+  `OrganizationAccountAccessRole`.

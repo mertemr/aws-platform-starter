@@ -1,6 +1,6 @@
 # 0004. GitHub OIDC with separate plan and apply roles
 
-Status: Proposed
+Status: Accepted (2026-12-06)
 
 ## Context
 
@@ -12,7 +12,8 @@ including one from a compromised branch, runs with write access.
 
 - One IAM OIDC provider per account for `token.actions.githubusercontent.com`.
 - A **plan** role per repository: trust `sub = repo:<owner>/<repo>:pull_request`, read-only
-  plus state read and lock-file write.
+  plus state read and lock-file write, an explicit deny on Secrets Manager values (ADR-0010),
+  and no way to attach further policies.
 - An **apply** role per repository and environment: trust
   `sub = repo:<owner>/<repo>:environment:<env>`, so only jobs that passed the environment's
   protection rules (required reviewers for prod) can assume it.

@@ -1,0 +1,16 @@
+formatter: markdown table
+output:
+  file: README.md
+  mode: inject
+sort:
+  enabled: true
+  by: required
+settings:
+  anchor: false
+  default: true
+  hide-empty: true
+  html: false
+  required: true
+  type: true
+sections:
+  hide: [modules, data-sources, providers]

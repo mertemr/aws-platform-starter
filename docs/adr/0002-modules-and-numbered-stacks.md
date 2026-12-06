@@ -1,6 +1,6 @@
 # 0002. Reusable modules plus numbered root stacks
 
-Status: Proposed
+Status: Accepted (2026-12-06)
 
 ## Context
 

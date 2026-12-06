@@ -1,6 +1,6 @@
 # 0003. S3 native state locking, no DynamoDB
 
-Status: Proposed
+Status: Accepted (2026-12-06)
 
 ## Context
 

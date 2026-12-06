@@ -24,3 +24,40 @@ are rejected.
   request's code: that runs untrusted code with the base repository's token.
 - Apply roles are only as safe as the GitHub environment protection rules (required reviewers,
   deployment branches) on the environments they trust.
+
+<!-- BEGIN_TF_DOCS -->
+## Requirements
+
+| Name | Version |
+| ---- | ------- |
+| terraform | >= 1.10 |
+| aws | >= 6.0, < 7.0 |
+
+## Resources
+
+| Name | Type |
+| ---- | ---- |
+| [aws_iam_openid_connect_provider.github](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_openid_connect_provider) | resource |
+| [aws_iam_role.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role_policy.deny_secret_values](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
+| [aws_iam_role_policy.inline](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
+| [aws_iam_role_policy.state](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
+| [aws_iam_role_policy_attachment.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
+
+## Inputs
+
+| Name | Description | Type | Default | Required |
+| ---- | ----------- | ---- | ------- | :------: |
+| roles | CI roles keyed by role name. mode = "plan":  trusted for pull requests of the repository; read-only plus state locking.                 Takes no extra policies: anything a PR can trigger stays read-only. mode = "apply": trusted only for jobs bound to one of `environments`, so GitHub environment                 protection rules (required reviewers) gate every apply. state\_bucket\_arn must be known at plan time (build it from the bucket name). | ```map(object({ repository = string mode = string environments = optional(list(string), []) policy_arns = optional(list(string), []) inline_policy = optional(string) state_bucket_arn = optional(string) state_key_prefixes = optional(list(string), [""]) max_session_duration = optional(number, 3600) }))``` | n/a | yes |
+| create\_provider | Create the account's GitHub OIDC provider. Set false when another stack already owns it. | `bool` | `true` | no |
+| provider\_arn | Existing provider ARN, when create\_provider is false. | `string` | `null` | no |
+| tags | Extra tags. | `map(string)` | `{}` | no |
+
+## Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| provider\_arn | GitHub OIDC provider ARN. |
+| role\_arns | Role ARNs keyed by role name. Use as role-to-assume in aws-actions/configure-aws-credentials. |
+| subjects | Token subjects each role trusts. |
+<!-- END_TF_DOCS -->

@@ -1,6 +1,6 @@
 # 0006. Trivy for IaC and image scanning
 
-Status: Proposed
+Status: Accepted (2026-12-06)
 
 ## Context
 
