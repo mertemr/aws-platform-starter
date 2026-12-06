@@ -6,3 +6,8 @@ crash.log
 .terraform.tfstate.lock.info
 *.auto.tfvars
 .env
+.build/
+backend_override.tf
+# Modules are libraries: only root stacks pin provider versions in a lock file.
+modules/**/.terraform.lock.hcl
+.build-*.log

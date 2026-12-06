@@ -1,0 +1,29 @@
+# Floci, the local AWS emulator used for development and the CI integration job.
+# Pinned: bump deliberately, the nightly workflow tests `latest`.
+name: aws-platform-starter
+
+services:
+  floci:
+    image: ${FLOCI_IMAGE:-floci/floci:2.6.0}
+    container_name: aps-floci
+    ports:
+      - "127.0.0.1:4566:4566"   # AWS APIs
+      - "127.0.0.1:18080:80"    # shared ALB HTTP listener (port 80 inside Floci)
+    volumes:
+      # ECS tasks and the ECR registry run as real containers on the host daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      FLOCI_HOSTNAME: aps-floci
+      FLOCI_BASE_URL: http://aps-floci:4566
+      FLOCI_SERVICES_DOCKER_NETWORK: aps-floci
+      # Policy evaluation is opt-in in Floci. With it on, the integration tests can assert
+      # that SCPs and IAM policies deny, not only that resources exist.
+      FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED: "true"
+      FLOCI_SERVICES_ORGANIZATIONS_SCP_ENFORCEMENT_ENABLED: "true"
+    # The image ships its own HEALTHCHECK; `docker compose up --wait` uses it.
+    networks:
+      - aps-floci
+
+networks:
+  aps-floci:
+    name: aps-floci
