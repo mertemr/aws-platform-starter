@@ -63,6 +63,12 @@ variable "apply_policy_arns" {
   default     = ["arn:aws:iam::aws:policy/AdministratorAccess"]
 }
 
+variable "create_plan_role" {
+  description = "Create the pull-request plan role. Off for prod: pull request code must not get any prod credentials, and IAM, not the workflow file, has to enforce that."
+  type        = bool
+  default     = true
+}
+
 variable "ecr_push_repositories" {
   description = "When set, apply roles get only ECR push to these repositories instead of apply_policy_arns (the image release role)."
   type        = list(string)

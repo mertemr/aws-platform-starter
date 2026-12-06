@@ -15,13 +15,22 @@ ALB="http://localhost:18080"
 
 in_env() { as_role "$ACCT" "$ROLE" "$@"; }
 
+TG="$(in_env aws elbv2 describe-target-groups --names example-app-tg --query 'TargetGroups[0].TargetGroupArn' --output text)"
+healthy() {
+  in_env aws elbv2 describe-target-health --target-group-arn "$TG" \
+    --query 'length(TargetHealthDescriptions[?TargetHealth.State==`healthy`])' --output text
+}
+
+# After a rolling deploy the old tasks drain (deregistration delay) before they leave the
+# target group, so "settled" means: rollout done, new version serving, old targets gone.
 echo "waiting for the deployment to settle"
 for _ in $(seq 1 60); do
   state="$(in_env aws ecs describe-services --cluster "$CLUSTER" --services example-app \
     --query 'services[0].[deployments[0].rolloutState,runningCount,desiredCount]' --output text)"
   read -r ROLLOUT RUNNING DESIRED <<<"$state"
   body="$(curl -s -m 3 -H "Host: $HOST" "$ALB/" || true)"
-  [[ "$ROLLOUT" == COMPLETED && "$RUNNING" == "$DESIRED" && "$body" == *"\"version\":\"$VERSION\""* ]] && break
+  [[ "$ROLLOUT" == COMPLETED && "$RUNNING" == "$DESIRED" && "$body" == *"\"version\":\"$VERSION\""* \
+     && "$(healthy)" == "$DESIRED" ]] && break
   sleep 3
 done
 
@@ -36,9 +45,7 @@ echo "        capacity providers: $PROVIDERS"
 [[ "$PROVIDERS" == *"FARGATE="* ]] && ok "on-demand base runs on FARGATE" || fail "on-demand base runs on FARGATE" "$PROVIDERS"
 [[ "$PROVIDERS" == *"FARGATE_SPOT="* ]] && ok "the rest runs on FARGATE_SPOT" || fail "the rest runs on FARGATE_SPOT" "$PROVIDERS"
 
-TG="$(in_env aws elbv2 describe-target-groups --names example-app-tg --query 'TargetGroups[0].TargetGroupArn' --output text)"
-expect_eq "every task is a healthy ALB target" "$DESIRED" \
-  "$(in_env aws elbv2 describe-target-health --target-group-arn "$TG" --query 'length(TargetHealthDescriptions[?TargetHealth.State==`healthy`])' --output text)"
+expect_eq "every task is a healthy ALB target, and only those" "$DESIRED" "$(healthy)"
 
 echo "traffic through the shared ALB"
 RESP="$(curl -s -m 5 -H "Host: $HOST" -w '\n%{http_code}' "$ALB/")"

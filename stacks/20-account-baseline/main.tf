@@ -49,13 +49,13 @@ module "github" {
   source = "../../modules/github-oidc"
 
   roles = merge(
-    {
+    var.create_plan_role ? {
       "${var.name_prefix}-gh-plan" = {
         repository       = var.github_repository
         mode             = "plan"
         state_bucket_arn = local.state_bucket_arn
       }
-    },
+    } : {},
     {
       for env in var.deploy_environments : "${var.name_prefix}-gh-apply-${env}" => {
         repository    = var.github_repository

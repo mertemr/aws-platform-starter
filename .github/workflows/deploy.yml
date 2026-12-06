@@ -36,6 +36,8 @@ jobs:
       stack: ${{ matrix.stack }}
       env: ${{ matrix.env }}
       mode: plan
+      # The prod account has no plan role at all (create_plan_role = false), so this cannot be
+      # widened to prod by editing the workflow.
       role-arn: arn:aws:iam::${{ vars.AWS_DEV_ACCOUNT_ID }}:role/aps-gh-plan
       extra-args: -var image_tag=${{ github.sha }}
 

@@ -65,6 +65,12 @@ expect_eq "new log objects get the default retention" GOVERNANCE \
   "$(as_role "$ARCHIVE" "$ACCESS_ROLE" aws s3api get-object-retention --bucket "$BUCKET" --key AWSLogs/probe.txt --query Retention.Mode --output text)"
 expect_denied "delete a locked log object version"  as_role "$ARCHIVE" "$PROBE" aws s3api delete-object --bucket "$BUCKET" --key AWSLogs/probe.txt --version-id "$VERSION"
 
+echo "CI roles per account (20-account-baseline)"
+PROD="$(account workload-prod)"
+plan_roles() { as_role "$1" "$ACCESS_ROLE" aws iam list-roles --query "length(Roles[?RoleName=='aps-gh-plan'])" --output text; }
+expect_eq "dev has a pull-request plan role" 1 "$(plan_roles "$DEV")"
+expect_eq "prod has none: PR code never gets prod credentials" 0 "$(plan_roles "$PROD")"
+
 echo "organization trail"
 expect_eq "trail is logging" True "$(aws cloudtrail get-trail-status --name organization-trail --query IsLogging --output text)"
 expect_eq "trail is organization-wide and validated" "True	True	True" \
