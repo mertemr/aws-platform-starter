@@ -118,6 +118,8 @@ if [[ "$TARGET" == local && "$ACCOUNT" != management ]]; then
   export TF_VAR_assume_role_arn="arn:aws:iam::$TARGET_ID:role/$ROLE_NAME"
 fi
 [[ -f "$ACCOUNTS_FILE" ]] && export TF_VAR_account_ids="$(cat "$ACCOUNTS_FILE")"
+ORG_FILE="$(dirname "$ACCOUNTS_FILE")/organization.json"
+[[ -f "$ORG_FILE" ]] && export TF_VAR_organization="$(cat "$ORG_FILE")"
 
 VARFILES=()
 for f in "$ROOT/envs/$TARGET/common.tfvars" \

@@ -27,3 +27,12 @@ output "permission_set_arns" {
   description = "Identity Center permission sets."
   value       = module.identity_center.permission_set_arns
 }
+
+output "organization" {
+  description = "IDs later stacks need (scripts/export-org.sh writes them to .build/)."
+  value = {
+    id      = module.organization.organization_id
+    root_id = module.organization.root_id
+    ou_ids  = module.organization.ou_ids
+  }
+}

@@ -17,6 +17,7 @@ variable "roles" {
                     Takes no extra policies: anything a PR can trigger stays read-only.
     mode = "apply": trusted only for jobs bound to one of `environments`, so GitHub environment
                     protection rules (required reviewers) gate every apply.
+    state_bucket_arn must be known at plan time (build it from the bucket name).
   EOT
   type = map(object({
     repository           = string
@@ -45,8 +46,9 @@ variable "roles" {
   }
 
   validation {
-    condition     = alltrue([for r in values(var.roles) : alltrue([for p in r.state_key_prefixes : !strcontains(p, "*")])])
-    error_message = "state_key_prefixes are literal prefixes, e.g. \"platform/\"; no wildcards."
+    # A prefix must end in "/" so "app/" cannot also match "app-secrets/". IAM wildcards are refused.
+    condition     = alltrue([for r in values(var.roles) : alltrue([for p in r.state_key_prefixes : can(regex("^([A-Za-z0-9_.=-]+/)*$", p))])])
+    error_message = "state_key_prefixes must be \"\" (whole bucket) or folder paths ending in \"/\", without wildcards."
   }
 
   validation {
