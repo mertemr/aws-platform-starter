@@ -53,6 +53,8 @@ expect_allowed "read the trail key (control: the probe is an admin)" as_role "$A
 expect_allowed "read bucket versioning (control)"   as_role "$ARCHIVE" "$PROBE" aws s3api get-bucket-versioning --bucket "$BUCKET"
 expect_denied "schedule deletion of the trail key"  as_role "$ARCHIVE" "$PROBE" aws kms schedule-key-deletion --key-id "$KEY_ID" --pending-window-in-days 7
 expect_denied "disable the trail key"               as_role "$ARCHIVE" "$PROBE" aws kms disable-key --key-id "$KEY_ID"
+expect_denied "strip the audit tag from the trail key" as_role "$ARCHIVE" "$PROBE" aws kms untag-resource --key-id "$KEY_ID" --tag-keys aps:protection
+expect_denied "overwrite the audit tag value"       as_role "$ARCHIVE" "$PROBE" aws kms tag-resource --key-id "$KEY_ID" --tags TagKey=aps:protection,TagValue=none
 expect_denied "suspend bucket versioning"           as_role "$ARCHIVE" "$PROBE" aws s3api put-bucket-versioning --bucket "$BUCKET" --versioning-configuration Status=Suspended
 expect_denied "delete the bucket policy"            as_role "$ARCHIVE" "$PROBE" aws s3api delete-bucket-policy --bucket "$BUCKET"
 

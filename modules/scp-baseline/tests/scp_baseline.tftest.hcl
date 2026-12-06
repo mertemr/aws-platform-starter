@@ -51,7 +51,7 @@ run "protect_audit_covers_bucket" {
   command = plan
 
   assert {
-    condition     = [for st in jsondecode(local.policies["protect-audit"]).Statement : st.Sid] == ["ProtectCloudTrailAndConfig", "ProtectTaggedAuditKeys", "ProtectExemptRoles", "ProtectLogArchiveBuckets"]
+    condition     = [for st in jsondecode(local.policies["protect-audit"]).Statement : st.Sid] == ["ProtectCloudTrailAndConfig", "ProtectTaggedAuditKeys", "ProtectAuditTag", "ProtectExemptRoles", "ProtectLogArchiveBuckets"]
     error_message = "protect-audit must cover trail/config, tagged keys, exempt roles and the bucket."
   }
 
@@ -65,12 +65,12 @@ run "exempt_roles_cannot_be_hijacked" {
   command = plan
 
   assert {
-    condition     = jsondecode(local.policies["protect-audit"]).Statement[2].Resource == ["arn:aws:iam::*:role/landing-zone-deployer"]
+    condition     = jsondecode(local.policies["protect-audit"]).Statement[3].Resource == ["arn:aws:iam::*:role/landing-zone-deployer"]
     error_message = "Only exempt principals may change the exempt roles."
   }
 
   assert {
-    condition     = contains(jsondecode(local.policies["protect-audit"]).Statement[2].Action, "iam:UpdateAssumeRolePolicy")
+    condition     = contains(jsondecode(local.policies["protect-audit"]).Statement[3].Action, "iam:UpdateAssumeRolePolicy")
     error_message = "Trust policy changes on exempt roles must be denied."
   }
 }
@@ -120,7 +120,7 @@ run "no_exemptions_means_no_condition" {
   }
 
   assert {
-    condition     = !can(jsondecode(local.policies["protect-audit"]).Statement[0].Condition) && length(jsondecode(local.policies["protect-audit"]).Statement) == 3
+    condition     = !can(jsondecode(local.policies["protect-audit"]).Statement[0].Condition) && length(jsondecode(local.policies["protect-audit"]).Statement) == 4
     error_message = "No Condition key at all without exempt principals."
   }
 }

@@ -60,11 +60,20 @@ locals {
             "kms:DisableKeyRotation",
             "kms:PutKeyPolicy",
             "kms:ScheduleKeyDeletion",
+            "kms:TagResource",
             "kms:UntagResource",
             "kms:UpdateAlias",
           ]
           Resource  = "*"
           Condition = merge({ StringEquals = { "aws:ResourceTag/${var.protection_tag.key}" = var.protection_tag.value } }, local.exempt_condition)
+        }],
+        [{
+          # Without this, anyone could tag their own key as "audit" or move the tag around.
+          Sid       = "ProtectAuditTag"
+          Effect    = "Deny"
+          Action    = ["kms:TagResource", "kms:UntagResource"]
+          Resource  = "*"
+          Condition = merge({ "ForAnyValue:StringEquals" = { "aws:TagKeys" = [var.protection_tag.key] } }, local.exempt_condition)
         }],
         length(var.exempt_principal_arns) == 0 ? [] : [merge({
           Sid    = "ProtectExemptRoles"
