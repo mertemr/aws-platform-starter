@@ -29,10 +29,13 @@ help: ## List targets
 up: ## Start Floci (pinned) and wait until healthy
 	docker compose up -d --wait
 
-down: ## Stop Floci and remove its containers, volumes and local state files
+# Floci starts ECS tasks and its registry as sibling containers on the aps-floci network.
+# Compose cannot remove that network while they are attached, so it goes last, by hand.
+down: ## Stop Floci and remove its containers, volumes, network and local state files
 	docker compose down -v --remove-orphans
 	docker ps -aq --filter label=floci=true | xargs -r docker rm -f
 	docker volume ls -q --filter label=floci=true | xargs -r docker volume rm
+	docker network ls -q --filter name=^aps-floci$$ | xargs -r docker network rm
 	scripts/clean-local.sh
 
 # --- Landing zone ------------------------------------------------------------------
