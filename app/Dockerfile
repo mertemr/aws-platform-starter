@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Multi-arch without QEMU: the build stage runs on the builder's own platform and Go
 # cross-compiles for TARGETARCH, so an arm64 image builds as fast as an amd64 one.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24 AS build
 WORKDIR /src
 COPY go.mod ./
 RUN go mod download

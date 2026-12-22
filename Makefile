@@ -15,7 +15,7 @@ VERSION ?= 0.1.0
 MODULES := $(sort $(wildcard modules/*))
 STACKS  := $(sort $(wildcard stacks/*))
 TRIVY   := aquasec/trivy:0.77.0
-GOIMAGE := golang:1.27.4-alpine3.24
+GOIMAGE := golang:1.27.5-alpine3.24
 
 export TF_CLI_ARGS ?= -no-color
 
