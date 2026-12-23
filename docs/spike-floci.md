@@ -69,3 +69,22 @@ IAM and SCP enforcement are opt-in in Floci. They were on for the whole spike.
   environment with host-based rules fits this, and is the cheaper design on AWS too.
 - Ephemeral teardown: CI throws the Floci container away instead of destroying the landing zone,
   because closed accounts and Object Lock refuse deletion by design.
+
+## Update: Floci 2.7.0 (2026-12-23)
+
+Image digest `sha256:a1e100040c3930a17ac3cf475a26688bd9c11b87ddfed37a3064259312338687`. The
+results above are from 2.6.0 and are kept as they were. What changed for this repository:
+
+- **`aws:SecureTransport` is evaluated.** With IAM enforcement on, a bucket policy that denies
+  requests without TLS now refuses plain HTTP: `AccessDenied ... with an explicit deny in a
+  resource-based policy`. 2.6.0 ignored the condition. The release notes do not call this out;
+  Floci's `docs/services/iam.md` at 2.7.0 describes it and says to call Floci over HTTPS.
+- **TLS works for everything the repository uses.** `FLOCI_TLS_ENABLED=true` serves HTTPS and
+  HTTP on port 4566. Terraform, the S3 backend and the AWS CLI accept it with `AWS_CA_BUNDLE`
+  set to the PEM from `/_floci/ca.pem`. `docker push` works with both the classic and the
+  containerd image store. See [ADR-0011](adr/0011-floci-over-tls.md).
+- **`s3control` must be in the `endpoints` block** of any stack with a bucket: the AWS provider
+  reads bucket tags through the S3 Control API. Without it the call goes to
+  `<account>.s3-control.us-east-1.amazonaws.com`.
+- Organization trail delivery to a bucket in another account still fails with
+  `The specified bucket does not exist`.

@@ -3,7 +3,7 @@
 #
 #   scripts/tf.sh <target> <stack> [env] -- <terraform args...>
 #
-#   target  local | aws      local = Floci on localhost:4566, aws = real AWS
+#   target  local | aws      local = Floci on https://localhost:4566, aws = real AWS
 #   stack   directory name under stacks/, e.g. 10-organization
 #   env     dev | prod       for per-environment stacks (40, 50)
 #           dev | prod | shared   for 20-account-baseline: the member account to baseline
@@ -29,7 +29,7 @@ STACK_DIR="$ROOT/stacks/$STACK"
 [[ "$TARGET" == local || "$TARGET" == aws ]] || { echo "unknown target: $TARGET" >&2; exit 2; }
 [[ -z "$ENV" || "$ENV" =~ ^(dev|prod|shared)$ ]] || { echo "unknown env: $ENV" >&2; exit 2; }
 
-ENDPOINT="http://localhost:4566"
+ENDPOINT="https://localhost:4566"
 REGION="us-east-1"
 BUILD="$ROOT/.build/$TARGET"
 mkdir -p "$BUILD"
@@ -43,8 +43,10 @@ if [[ "$TARGET" == local ]]; then
   export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
   export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION"
   export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
-  curl -fsS -o /dev/null "$ENDPOINT/_floci/health" \
-    || { echo "Floci is not running on $ENDPOINT (make up)" >&2; exit 1; }
+  # Trust Floci's own CA, for these processes only.
+  export AWS_CA_BUNDLE="$BUILD/floci-ca.pem"
+  curl -fsS --cacert "$AWS_CA_BUNDLE" -o /dev/null "$ENDPOINT/_floci/health" \
+    || { echo "Floci is not running on $ENDPOINT, or its CA changed (make up)" >&2; exit 1; }
 fi
 
 # --- Account resolution ----------------------------------------------------------

@@ -26,8 +26,9 @@ help: ## List targets
 # --- Floci -----------------------------------------------------------------------
 
 .PHONY: up down
-up: ## Start Floci (pinned) and wait until healthy
+up: ## Start Floci (pinned), wait until healthy and save its CA certificate
 	docker compose up -d --wait
+	scripts/fetch-ca.sh
 
 # Floci starts ECS tasks and its registry as sibling containers on the aps-floci network.
 # Compose cannot remove that network while they are attached, so it goes last, by hand.

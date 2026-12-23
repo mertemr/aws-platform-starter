@@ -307,9 +307,9 @@ Every stack has the same `providers.tf` shape:
 
 - `allowed_account_ids` is always set. Locally it is the Floci account IDs. A run with real
   credentials against a local tfvars file therefore fails before any API call.
-- `var.aws_endpoint` has no default. Locally `scripts/tf.sh` sets it to `http://localhost:4566`;
+- `var.aws_endpoint` has no default. Locally `scripts/tf.sh` sets it to `https://localhost:4566`;
   for real AWS `envs/aws/common.tfvars` sets it to `null` on purpose. A validation accepts only
-  `null` or a localhost URL. A `dynamic "endpoints"` block fills every service the stack uses
+  `null` or a local HTTPS URL. A `dynamic "endpoints"` block fills every service the stack uses
   when it is set.
 - `allowed_account_ids` comes from `scripts/tf.sh`, which resolves the stack's target account
   from `envs/aws/accounts.json` (AWS) or from the IDs Floci generated (`.build/local/`, written by
@@ -439,6 +439,7 @@ behaviour breaks; it runs in CI on every pull request.
 |------------|-----------|----------------|
 | Organization, nested OUs, accounts | Asserted | Account email verification, closing accounts for real |
 | SCPs: leave-org, region allow-list, audit protection, deny root | Asserted: denials and controls, with enforcement on | Every service's global-endpoint quirks under the region list |
+| TLS-only bucket policies (state, log archive) | Asserted: the same call is refused over HTTP and allowed over HTTPS | |
 | Identity Center permission sets and group assignments | Asserted (control plane) | Sign-in, access portal, SCIM from an IdP |
 | Cross-account access via `OrganizationAccountAccessRole` | Used by every member stack | |
 | IAM: plan role cannot read secret values, CI roles cannot be assumed without a token | Asserted | |

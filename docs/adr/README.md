@@ -14,3 +14,4 @@ Format: [MADR](https://adr.github.io/madr/)-style, short.
 | [0008](0008-immutable-org-trail-in-log-archive.md) | Immutable organization trail in a log-archive account | Accepted |
 | [0009](0009-shared-alb-per-environment.md) | One shared ALB per environment | Accepted |
 | [0010](0010-secret-values-outside-terraform.md) | Secret values outside Terraform | Accepted |
+| [0011](0011-floci-over-tls.md) | Call Floci over TLS, so TLS-only policies stay on locally | Accepted |

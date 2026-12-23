@@ -8,6 +8,5 @@ trail = {
   retention_days   = 1
   expiration_days  = 1
   force_destroy    = true
-  # Floci serves plain HTTP on 4566; TLS-only would refuse Terraform itself.
-  enforce_tls = false
+  enforce_tls      = true
 }
