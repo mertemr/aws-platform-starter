@@ -37,7 +37,9 @@ mkdir -p "$BUILD"
 if [[ "$TARGET" == local ]]; then
   # Never let a local run reach real AWS, whatever the shell had in it.
   unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN \
-        AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE AWS_ENDPOINT_URL
+        AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE
+  # providers.tf lists the services a stack uses. This catches any the list misses.
+  export AWS_ENDPOINT_URL="$ENDPOINT"
   export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
   export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION"
   export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
