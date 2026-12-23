@@ -17,10 +17,13 @@ variable "roles" {
                     Takes no extra policies: anything a PR can trigger stays read-only.
     mode = "apply": trusted only for jobs bound to one of `environments`, so GitHub environment
                     protection rules (required reviewers) gate every apply.
+    repository_ids: numeric owner and repository IDs. Set them when the repository uses immutable
+                    subjects, leave them out when it does not (see the README).
     state_bucket_arn must be known at plan time (build it from the bucket name).
   EOT
   type = map(object({
     repository           = string
+    repository_ids       = optional(object({ owner = string, repository = string }))
     mode                 = string
     environments         = optional(list(string), [])
     policy_arns          = optional(list(string), [])
@@ -33,6 +36,14 @@ variable "roles" {
   validation {
     condition     = alltrue([for r in values(var.roles) : can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", r.repository))])
     error_message = "repository must be an exact owner/name; wildcards would trust other repositories."
+  }
+
+  validation {
+    condition = alltrue([
+      for r in values(var.roles) : r.repository_ids == null ? true :
+      can(regex("^[0-9]+$", r.repository_ids.owner)) && can(regex("^[0-9]+$", r.repository_ids.repository))
+    ])
+    error_message = "repository_ids must be numeric GitHub IDs."
   }
 
   validation {

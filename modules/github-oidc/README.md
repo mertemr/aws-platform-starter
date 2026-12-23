@@ -11,6 +11,18 @@ of role per repository:
 `aud` is pinned to `sts.amazonaws.com`. Repository and environment names are exact; wildcards
 are rejected.
 
+## Immutable subjects
+
+A repository can have immutable subjects turned on. Its tokens then carry numeric IDs:
+`repo:<owner>@<owner id>/<repo>@<repository id>:pull_request`. Set `repository_ids` for such a
+repository, or every role refuses its tokens. A role trusts one form, never both: the IDs keep
+out a repository that later takes over the same name.
+
+```sh
+gh api repos/<owner>/<repo>/actions/oidc/customization/sub   # use_immutable_subject
+gh api repos/<owner>/<repo> --jq '.owner.id, .id'
+```
+
 ## Limits worth knowing
 
 - `ReadOnlyAccess` includes `s3:GetObject` on every bucket, so a plan role can read any state
@@ -48,7 +60,7 @@ are rejected.
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| roles | CI roles keyed by role name. mode = "plan":  trusted for pull requests of the repository; read-only plus state locking.                 Takes no extra policies: anything a PR can trigger stays read-only. mode = "apply": trusted only for jobs bound to one of `environments`, so GitHub environment                 protection rules (required reviewers) gate every apply. state\_bucket\_arn must be known at plan time (build it from the bucket name). | ```map(object({ repository = string mode = string environments = optional(list(string), []) policy_arns = optional(list(string), []) inline_policy = optional(string) state_bucket_arn = optional(string) state_key_prefixes = optional(list(string), [""]) max_session_duration = optional(number, 3600) }))``` | n/a | yes |
+| roles | CI roles keyed by role name. mode = "plan":  trusted for pull requests of the repository; read-only plus state locking.                 Takes no extra policies: anything a PR can trigger stays read-only. mode = "apply": trusted only for jobs bound to one of `environments`, so GitHub environment                 protection rules (required reviewers) gate every apply. repository\_ids: numeric owner and repository IDs. Set them when the repository uses immutable                 subjects, leave them out when it does not (see the README). state\_bucket\_arn must be known at plan time (build it from the bucket name). | ```map(object({ repository = string repository_ids = optional(object({ owner = string, repository = string })) mode = string environments = optional(list(string), []) policy_arns = optional(list(string), []) inline_policy = optional(string) state_bucket_arn = optional(string) state_key_prefixes = optional(list(string), [""]) max_session_duration = optional(number, 3600) }))``` | n/a | yes |
 | create\_provider | Create the account's GitHub OIDC provider. Set false when another stack already owns it. | `bool` | `true` | no |
 | provider\_arn | Existing provider ARN, when create\_provider is false. | `string` | `null` | no |
 | tags | Extra tags. | `map(string)` | `{}` | no |

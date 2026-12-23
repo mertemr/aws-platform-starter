@@ -52,17 +52,19 @@ module "github" {
     var.create_plan_role ? {
       "${var.name_prefix}-gh-plan" = {
         repository       = var.github_repository
+        repository_ids   = var.github_repository_ids
         mode             = "plan"
         state_bucket_arn = local.state_bucket_arn
       }
     } : {},
     {
       for env in var.deploy_environments : "${var.name_prefix}-gh-apply-${env}" => {
-        repository    = var.github_repository
-        mode          = "apply"
-        environments  = [env]
-        policy_arns   = local.push_only ? [] : var.apply_policy_arns
-        inline_policy = local.push_only ? local.ecr_push_policy : null
+        repository     = var.github_repository
+        repository_ids = var.github_repository_ids
+        mode           = "apply"
+        environments   = [env]
+        policy_arns    = local.push_only ? [] : var.apply_policy_arns
+        inline_policy  = local.push_only ? local.ecr_push_policy : null
         # A push-only role does not run Terraform.
         state_bucket_arn = local.push_only ? null : local.state_bucket_arn
       }

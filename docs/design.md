@@ -216,11 +216,12 @@ S3 native locking (`use_lockfile = true`); no DynamoDB table. See ADR-0003.
 | Inputs | Outputs |
 |--------|---------|
 | `create_provider`: bool, default true (one provider per account) | `provider_arn` |
-| `roles`: map of `{ repository, mode = "plan" or "apply", environments, policy_arns, inline_policy, state_bucket_arn, state_key_prefixes }` | `role_arns`, `subjects` |
+| `roles`: map of `{ repository, repository_ids, mode = "plan" or "apply", environments, policy_arns, inline_policy, state_bucket_arn, state_key_prefixes }` | `role_arns`, `subjects` |
 
 Trust policy pins `aud = sts.amazonaws.com` and an exact `sub`:
 `repo:<owner>/<repo>:environment:<env>` for apply roles,
-`repo:<owner>/<repo>:pull_request` for plan roles. Wildcard subjects are rejected by
+`repo:<owner>/<repo>:pull_request` for plan roles, with the numeric IDs added when
+`repository_ids` is set (immutable subjects). Wildcard subjects are rejected by
 variable validation. Plan roles get `ReadOnlyAccess`, an explicit deny on Secrets Manager values,
 and state read plus lock-file writes under `state_key_prefixes`; they accept no other policy.
 Apply roles get the policies they are given and state read/write. See ADR-0004 and the module

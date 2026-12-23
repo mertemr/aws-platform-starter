@@ -20,6 +20,9 @@ including one from a compromised branch, runs with write access.
 - Pull requests plan against dev only. The prod account has no plan role at all
   (`create_plan_role = false`), so editing the workflow cannot widen a pull request to prod.
 - `aud` is pinned to `sts.amazonaws.com`. Wildcard `sub` values are rejected by variable validation.
+- A repository with immutable subjects sends `repo:<owner>@<owner id>/<repo>@<repository id>:...`.
+  With `repository_ids` set, the roles trust that form and not the name-only one (added
+  2026-12-24, after the first pull request run showed the plan role refusing a real token).
 
 ## Consequences
 

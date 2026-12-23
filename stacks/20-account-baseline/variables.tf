@@ -52,6 +52,12 @@ variable "github_repository" {
   type        = string
 }
 
+variable "github_repository_ids" {
+  description = "Numeric owner and repository IDs, when the repository uses immutable OIDC subjects. Null for the owner/name form."
+  type        = object({ owner = string, repository = string })
+  default     = null
+}
+
 variable "deploy_environments" {
   description = "GitHub environments allowed to apply in this account."
   type        = list(string)

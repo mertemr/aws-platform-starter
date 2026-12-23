@@ -90,6 +90,36 @@ run "apply_role_bound_to_environment" {
   }
 }
 
+run "immutable_subjects_carry_the_ids" {
+  command = plan
+
+  variables {
+    roles = {
+      gh-plan = {
+        repository     = "example-org/aws-platform-starter"
+        repository_ids = { owner = "123456", repository = "7890123" }
+        mode           = "plan"
+      }
+      gh-apply-prod = {
+        repository     = "example-org/aws-platform-starter"
+        repository_ids = { owner = "123456", repository = "7890123" }
+        mode           = "apply"
+        environments   = ["prod"]
+      }
+    }
+  }
+
+  assert {
+    condition     = join(",", output.subjects["gh-plan"]) == "repo:example-org@123456/aws-platform-starter@7890123:pull_request"
+    error_message = "Plan role must trust only the immutable pull_request subject."
+  }
+
+  assert {
+    condition     = join(",", output.subjects["gh-apply-prod"]) == "repo:example-org@123456/aws-platform-starter@7890123:environment:prod"
+    error_message = "Apply role must trust only the immutable environment subject."
+  }
+}
+
 run "reuses_existing_provider" {
   command = plan
 
@@ -109,6 +139,16 @@ run "rejects_wildcard_repository" {
 
   variables {
     roles = { bad = { repository = "example-org/*", mode = "plan" } }
+  }
+
+  expect_failures = [var.roles]
+}
+
+run "rejects_wildcard_repository_id" {
+  command = plan
+
+  variables {
+    roles = { bad = { repository = "example-org/repo", repository_ids = { owner = "123456", repository = "*" }, mode = "plan" } }
   }
 
   expect_failures = [var.roles]

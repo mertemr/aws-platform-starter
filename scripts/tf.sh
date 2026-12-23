@@ -125,6 +125,10 @@ fi
 # Inside GitHub Actions the OIDC roles must trust the repository that is running, so the
 # integration job can prove the trust policy with a real token.
 [[ "$TARGET" == local ]] && export TF_VAR_github_repository="${GITHUB_REPOSITORY:-example-org/aws-platform-starter}"
+# This repository uses immutable subjects, so its tokens carry the numeric IDs as well.
+if [[ "$TARGET" == local && -n "${GITHUB_REPOSITORY_ID:-}" ]]; then
+  export TF_VAR_github_repository_ids="{\"owner\":\"$GITHUB_REPOSITORY_OWNER_ID\",\"repository\":\"$GITHUB_REPOSITORY_ID\"}"
+fi
 ORG_FILE="$(dirname "$ACCOUNTS_FILE")/organization.json"
 [[ -f "$ORG_FILE" ]] && export TF_VAR_organization="$(cat "$ORG_FILE")"
 
