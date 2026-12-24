@@ -15,6 +15,8 @@ concurrency:
 env:
   TF_IN_AUTOMATION: "1"
   TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.build/plugin-cache
+  # Pinned by digest: a tag can be moved to another image.
+  TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 
 jobs:
   terraform:
@@ -66,7 +68,7 @@ jobs:
 
       - name: scan to SARIF
         run: |
-          docker run --rm -v "$PWD":/src -w /src aquasec/trivy:0.77.0 \
+          docker run --rm -v "$PWD":/src -w /src "$TRIVY" \
             config --format sarif --output trivy.sarif --skip-dirs .build .
 
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -127,10 +129,12 @@ jobs:
           tags: example-app:scan
           load: true
 
+      # Trivy gets the image as a file: the Docker socket would give it control of the runner.
       - name: trivy image
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
-            image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed example-app:scan
+          docker save -o "$RUNNER_TEMP/image.tar" example-app:scan
+          docker run --rm -v "$RUNNER_TEMP/image.tar":/image.tar:ro "$TRIVY" \
+            image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --input /image.tar
 
   workflows:
     name: workflow security (zizmor)

@@ -14,7 +14,8 @@ ENV     ?= dev
 VERSION ?= 0.1.0
 MODULES := $(sort $(wildcard modules/*))
 STACKS  := $(sort $(wildcard stacks/*))
-TRIVY   := aquasec/trivy:0.77.0
+# Pinned by digest: a tag can be moved to another image. Keep it the same as in ci.yml.
+TRIVY   := aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 GOIMAGE := golang:1.27.5-alpine3.24
 
 export TF_CLI_ARGS ?= -no-color
