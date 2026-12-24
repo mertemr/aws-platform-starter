@@ -3,7 +3,7 @@
 #
 #   scripts/tf.sh <target> <stack> [env] -- <terraform args...>
 #
-#   target  local | aws      local = Floci on localhost:4566, aws = real AWS
+#   target  local | aws      local = Floci on https://localhost:4566, aws = real AWS
 #   stack   directory name under stacks/, e.g. 10-organization
 #   env     dev | prod       for per-environment stacks (40, 50)
 #           dev | prod | shared   for 20-account-baseline: the member account to baseline
@@ -29,7 +29,7 @@ STACK_DIR="$ROOT/stacks/$STACK"
 [[ "$TARGET" == local || "$TARGET" == aws ]] || { echo "unknown target: $TARGET" >&2; exit 2; }
 [[ -z "$ENV" || "$ENV" =~ ^(dev|prod|shared)$ ]] || { echo "unknown env: $ENV" >&2; exit 2; }
 
-ENDPOINT="http://localhost:4566"
+ENDPOINT="https://localhost:4566"
 REGION="us-east-1"
 BUILD="$ROOT/.build/$TARGET"
 mkdir -p "$BUILD"
@@ -37,12 +37,16 @@ mkdir -p "$BUILD"
 if [[ "$TARGET" == local ]]; then
   # Never let a local run reach real AWS, whatever the shell had in it.
   unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN \
-        AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE AWS_ENDPOINT_URL
+        AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE
+  # providers.tf lists the services a stack uses. This catches any the list misses.
+  export AWS_ENDPOINT_URL="$ENDPOINT"
   export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
   export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION"
   export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
-  curl -fsS -o /dev/null "$ENDPOINT/_floci/health" \
-    || { echo "Floci is not running on $ENDPOINT (make up)" >&2; exit 1; }
+  # Trust Floci's own CA, for these processes only.
+  export AWS_CA_BUNDLE="$BUILD/floci-ca.pem"
+  curl -fsS --cacert "$AWS_CA_BUNDLE" -o /dev/null "$ENDPOINT/_floci/health" \
+    || { echo "Floci is not running on $ENDPOINT, or its CA changed (make up)" >&2; exit 1; }
 fi
 
 # --- Account resolution ----------------------------------------------------------
@@ -121,6 +125,10 @@ fi
 # Inside GitHub Actions the OIDC roles must trust the repository that is running, so the
 # integration job can prove the trust policy with a real token.
 [[ "$TARGET" == local ]] && export TF_VAR_github_repository="${GITHUB_REPOSITORY:-example-org/aws-platform-starter}"
+# This repository uses immutable subjects, so its tokens carry the numeric IDs as well.
+if [[ "$TARGET" == local && -n "${GITHUB_REPOSITORY_ID:-}" ]]; then
+  export TF_VAR_github_repository_ids="{\"owner\":\"$GITHUB_REPOSITORY_OWNER_ID\",\"repository\":\"$GITHUB_REPOSITORY_ID\"}"
+fi
 ORG_FILE="$(dirname "$ACCOUNTS_FILE")/organization.json"
 [[ -f "$ORG_FILE" ]] && export TF_VAR_organization="$(cat "$ORG_FILE")"
 

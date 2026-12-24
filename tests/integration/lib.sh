@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-ENDPOINT="${ENDPOINT:-http://localhost:4566}"
+ENDPOINT="${ENDPOINT:-https://localhost:4566}"
 
 # Local-only credentials. These checks must never reach real AWS.
 unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_SESSION_TOKEN AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE
@@ -11,6 +11,7 @@ export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
 export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
 export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
 export AWS_ENDPOINT_URL="$ENDPOINT" AWS_PAGER=""
+export AWS_CA_BUNDLE="$ROOT/.build/local/floci-ca.pem"
 
 PASS=0
 FAIL=0

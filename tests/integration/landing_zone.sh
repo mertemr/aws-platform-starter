@@ -58,6 +58,14 @@ expect_denied "overwrite the audit tag value"       as_role "$ARCHIVE" "$PROBE" 
 expect_denied "suspend bucket versioning"           as_role "$ARCHIVE" "$PROBE" aws s3api put-bucket-versioning --bucket "$BUCKET" --versioning-configuration Status=Suspended
 expect_denied "delete the bucket policy"            as_role "$ARCHIVE" "$PROBE" aws s3api delete-bucket-policy --bucket "$BUCKET"
 
+echo "TLS-only buckets (the same admin role, over plain HTTP)"
+HTTP_ENDPOINT="${ENDPOINT/https:/http:}"
+STATE_BUCKET="aps-tfstate-$DEV"
+expect_allowed "read the state bucket over HTTPS (control)" as_role "$DEV" "$PROBE" aws s3api get-bucket-versioning --bucket "$STATE_BUCKET"
+expect_denied  "read the state bucket over HTTP"    as_role "$DEV" "$PROBE" aws --endpoint-url "$HTTP_ENDPOINT" s3api get-bucket-versioning --bucket "$STATE_BUCKET"
+expect_denied  "read the log bucket over HTTP"      as_role "$ARCHIVE" "$PROBE" aws --endpoint-url "$HTTP_ENDPOINT" s3api get-bucket-versioning --bucket "$BUCKET"
+expect_allowed "call an API without that policy over HTTP (control)" as_role "$DEV" "$PROBE" aws --endpoint-url "$HTTP_ENDPOINT" iam list-roles --max-items 1
+
 TMP="$(mktemp)"; echo probe >"$TMP"
 VERSION="$(as_role "$ARCHIVE" "$ACCESS_ROLE" aws s3api put-object --bucket "$BUCKET" --key AWSLogs/probe.txt --body "$TMP" --query VersionId --output text)"
 rm -f "$TMP"

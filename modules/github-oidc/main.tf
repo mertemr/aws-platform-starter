@@ -3,10 +3,20 @@ locals {
 
   provider_arn = var.create_provider ? aws_iam_openid_connect_provider.github[0].arn : var.provider_arn
 
+  # With immutable subjects GitHub writes repo:<owner>@<owner id>/<name>@<repository id>. A role
+  # trusts one form only, so a repository that later takes over the name gets nothing.
+  subject_prefix = {
+    for name, r in var.roles : name => r.repository_ids == null ? "repo:${r.repository}" : format(
+      "repo:%s@%s/%s@%s",
+      split("/", r.repository)[0], r.repository_ids.owner,
+      split("/", r.repository)[1], r.repository_ids.repository,
+    )
+  }
+
   subjects = {
     for name, r in var.roles : name => r.mode == "plan"
-    ? ["repo:${r.repository}:pull_request"]
-    : [for e in r.environments : "repo:${r.repository}:environment:${e}"]
+    ? ["${local.subject_prefix[name]}:pull_request"]
+    : [for e in r.environments : "${local.subject_prefix[name]}:environment:${e}"]
   }
 
   trust = {

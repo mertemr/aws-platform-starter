@@ -23,6 +23,6 @@ management account, cannot erase them.
   bucket cannot be destroyed by Terraform; that is the point. Local and CI runs use
   `GOVERNANCE` mode and a one-day retention so Floci can be thrown away cleanly.
 - The spike confirmed Floci delivers trail files to a same-account bucket and refuses a delete
-  under `COMPLIANCE` retention. Floci 2.6.0 does not deliver an organization trail to a bucket
-  in another account; the integration checks therefore assert the trail settings, the bucket
+  under `COMPLIANCE` retention. Floci (2.6.0 and 2.7.0) does not deliver an organization trail to a
+  bucket in another account; the integration checks therefore assert the trail settings, the bucket
   lock and the SCP protections, and delivery to log-archive stays "needs real AWS".

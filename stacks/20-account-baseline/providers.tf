@@ -27,11 +27,12 @@ provider "aws" {
   dynamic "endpoints" {
     for_each = local.is_local ? [var.aws_endpoint] : []
     content {
-      budgets = endpoints.value
-      iam     = endpoints.value
-      kms     = endpoints.value
-      s3      = endpoints.value
-      sts     = endpoints.value
+      budgets   = endpoints.value
+      iam       = endpoints.value
+      kms       = endpoints.value
+      s3        = endpoints.value
+      s3control = endpoints.value # the provider reads bucket tags through it
+      sts       = endpoints.value
     }
   }
 

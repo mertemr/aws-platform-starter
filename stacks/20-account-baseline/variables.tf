@@ -4,8 +4,8 @@ variable "aws_endpoint" {
   nullable    = true
 
   validation {
-    condition     = var.aws_endpoint == null || can(regex("^http://(localhost|127\\.0\\.0\\.1|aps-floci)(:[0-9]+)?$", var.aws_endpoint))
-    error_message = "aws_endpoint must be null (real AWS) or a local emulator URL."
+    condition     = var.aws_endpoint == null || can(regex("^https://(localhost|127\\.0\\.0\\.1|aps-floci)(:[0-9]+)?$", var.aws_endpoint))
+    error_message = "aws_endpoint must be null (real AWS) or a local emulator HTTPS URL."
   }
 }
 
@@ -50,6 +50,12 @@ variable "account_name" {
 variable "github_repository" {
   description = "Repository whose workflows deploy into this account (owner/name)."
   type        = string
+}
+
+variable "github_repository_ids" {
+  description = "Numeric owner and repository IDs, when the repository uses immutable OIDC subjects. Null for the owner/name form."
+  type        = object({ owner = string, repository = string })
+  default     = null
 }
 
 variable "deploy_environments" {

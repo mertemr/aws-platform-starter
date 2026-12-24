@@ -12,7 +12,7 @@ runs ECS tasks as real Docker containers, and can enforce IAM policies and SCPs.
 
 ## Decision
 
-Use Floci, pinned by version tag (`floci/floci:2.6.0`), for local runs and for the CI
+Use Floci, pinned by version tag (`floci/floci:2.7.0`), for local runs and for the CI
 integration job, with IAM and SCP enforcement turned on. A nightly job runs against
 `floci:latest` to catch upstream changes early.
 

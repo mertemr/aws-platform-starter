@@ -4,10 +4,10 @@ name: aws-platform-starter
 
 services:
   floci:
-    image: ${FLOCI_IMAGE:-floci/floci:2.6.0}
+    image: ${FLOCI_IMAGE:-floci/floci:2.7.0}
     container_name: aps-floci
     ports:
-      - "127.0.0.1:4566:4566"   # AWS APIs
+      - "127.0.0.1:4566:4566"   # AWS APIs, HTTPS and plain HTTP on the same port
       - "127.0.0.1:18080:80"    # shared ALB HTTP listener (port 80 inside Floci)
     volumes:
       # ECS tasks and the ECR registry run as real containers on the host daemon.
@@ -16,6 +16,9 @@ services:
       FLOCI_HOSTNAME: aps-floci
       FLOCI_BASE_URL: http://aps-floci:4566
       FLOCI_SERVICES_DOCKER_NETWORK: aps-floci
+      # Bucket policies deny requests without TLS, and Floci enforces that (ADR-0011). It signs
+      # its certificate with a CA of its own, which scripts/fetch-ca.sh saves for the clients.
+      FLOCI_TLS_ENABLED: "true"
       # Policy evaluation is opt-in in Floci. With it on, the integration tests can assert
       # that SCPs and IAM policies deny, not only that resources exist.
       FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED: "true"

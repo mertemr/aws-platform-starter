@@ -14,8 +14,9 @@ for name in $(in_env aws secretsmanager list-secrets --query "SecretList[?contai
   if in_env aws secretsmanager get-secret-value --secret-id "$name" >/dev/null 2>&1; then
     echo "kept   $name"
   else
+    # "=" because the value can start with "-", which the CLI would read as an option.
     in_env aws secretsmanager put-secret-value --secret-id "$name" \
-      --secret-string "$(python3 -c 'import secrets; print(secrets.token_urlsafe(30))')" >/dev/null
+      --secret-string="$(python3 -c 'import secrets; print(secrets.token_urlsafe(30))')" >/dev/null
     echo "seeded $name"
   fi
 done
